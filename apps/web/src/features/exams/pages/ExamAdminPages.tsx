@@ -1,7 +1,6 @@
 import {
   DEFAULT_GRADE_BANDS,
   EXAM_COMPONENTS,
-  EXAM_STATUS_LABELS,
   EXAM_TYPE_LABELS,
   EXAM_TYPES,
   PERMISSIONS,
@@ -13,6 +12,9 @@ import {
 import {
   ArrowLeft,
   CalendarDays,
+  ChartColumn,
+  FileText,
+  LayoutGrid,
   CircleCheck,
   Hourglass,
   Layers,
@@ -40,9 +42,9 @@ import { YearPicker } from '@/features/admin/components/YearPicker';
 import { useStructure, useYearSelection } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { HeroCard } from '@/components/common/HeroCard';
 import { ClassExamsCard, ExamStatTile, ExamsIllustration } from '../components/ExamListParts';
+import { ExamHero, MarksProgressCard, PapersCard } from '../components/ExamDetailParts';
 import { MarksSheetPanel } from '../components/MarksSheetPanel';
 import {
   useExamActions,
@@ -53,18 +55,6 @@ import {
   useSaveGradingScale,
 } from '../exams-api';
 import { useConfirm } from '@/lib/dialogs';
-
-const EXAM_TONE: Record<ExamStatus, 'gray' | 'navy' | 'amber' | 'green'> = {
-  DRAFT: 'gray',
-  SCHEDULED: 'navy',
-  MARKS_ENTRY: 'amber',
-  FINALIZED: 'green',
-};
-
-const dates = (e: { startDate: string | null; endDate: string | null }) =>
-  e.startDate
-    ? `${formatDate(e.startDate)}${e.endDate && e.endDate !== e.startDate ? ` – ${formatDate(e.endDate)}` : ''}`
-    : 'Dates not set';
 
 // --- List ----------------------------------------------------------------------------------
 
@@ -294,6 +284,10 @@ export function ExamDetailPage() {
   const manage = can(PERMISSIONS.EXAMS_MANAGE);
   const [editingSubjects, setEditingSubjects] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'progress' ? 'progress' : 'overview';
+  const setTab = (t: 'overview' | 'progress') =>
+    setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   if (exam.isLoading) return <PageSpinner />;
   if (exam.isError || !exam.data) return <Alert>{errorMessages(exam.error)[0]}</Alert>;
   const e = exam.data;
@@ -309,210 +303,167 @@ export function ExamDetailPage() {
   const sections = [
     ...new Map((progress.data ?? []).map((r) => [r.sectionId, r.sectionLabel])).entries(),
   ];
+  const showProgress = e.status !== 'DRAFT';
+  const progressCard = showProgress && (
+    <MarksProgressCard
+      examId={id}
+      status={e.status}
+      rows={progress.data}
+      loading={progress.isLoading}
+    />
+  );
+  const tabClass = (active: boolean) =>
+    `inline-flex shrink-0 items-center gap-1 whitespace-nowrap border-b-2 px-1.5 pb-2.5 pt-1 text-[12px] font-medium min-[400px]:px-2.5 min-[400px]:text-[13px] sm:gap-1.5 transition-colors sm:px-4 sm:text-sm ${
+      active
+        ? 'border-brand-navy font-semibold text-brand-navy'
+        : 'border-transparent text-ink-muted hover:text-brand-navy'
+    }`;
+
+  const actions = manage && (
+    <>
+      {e.status === 'DRAFT' && (
+        <Button
+          onClick={() =>
+            run(
+              () => setStatus.mutateAsync({ id, status: 'SCHEDULED' }),
+              'Exam scheduled — teachers can see it.',
+            )
+          }
+        >
+          Schedule
+        </Button>
+      )}
+      {e.status === 'SCHEDULED' && (
+        <>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              run(() => setStatus.mutateAsync({ id, status: 'DRAFT' }), 'Back to draft.')
+            }
+          >
+            Back to draft
+          </Button>
+          <Button
+            onClick={() =>
+              run(
+                () => setStatus.mutateAsync({ id, status: 'MARKS_ENTRY' }),
+                'Marks entry is open for teachers.',
+              )
+            }
+          >
+            Open marks entry
+          </Button>
+        </>
+      )}
+      {e.status === 'MARKS_ENTRY' && (
+        <>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              run(() => setStatus.mutateAsync({ id, status: 'SCHEDULED' }), 'Marks entry paused.')
+            }
+          >
+            Pause marks entry
+          </Button>
+          <Button
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: 'Finalise results?',
+                  message: 'Marks and grades are locked permanently after this.',
+                  confirmLabel: 'Finalise',
+                })
+              )
+                void run(() => finalize.mutateAsync(id), 'Results finalised and locked.');
+            }}
+            loading={finalize.isPending}
+          >
+            Finalise results
+          </Button>
+        </>
+      )}
+    </>
+  );
+  const hasActions = manage && e.status !== 'FINALIZED';
 
   return (
-    <div className="max-w-6xl">
+    <div className="mx-auto max-w-5xl">
       <Link
         to="/admin/exams"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-brand-navy hover:underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Examinations
       </Link>
-      <PageHeader
-        title={`${e.name} · ${e.class.name}`}
-        description={`${EXAM_TYPE_LABELS[e.examType]} · ${dates(e)} · ${e.academicYear.name}${e.gradingScale ? ` · grading: ${e.gradingScale.name}` : ''}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={EXAM_TONE[e.status]}>{EXAM_STATUS_LABELS[e.status]}</Badge>
-            {manage && e.status === 'DRAFT' && (
-              <Button
-                onClick={() =>
-                  run(
-                    () => setStatus.mutateAsync({ id, status: 'SCHEDULED' }),
-                    'Exam scheduled — teachers can see it.',
-                  )
-                }
-              >
-                Schedule
-              </Button>
-            )}
-            {manage && e.status === 'SCHEDULED' && (
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    run(() => setStatus.mutateAsync({ id, status: 'DRAFT' }), 'Back to draft.')
-                  }
-                >
-                  Back to draft
-                </Button>
-                <Button
-                  onClick={() =>
-                    run(
-                      () => setStatus.mutateAsync({ id, status: 'MARKS_ENTRY' }),
-                      'Marks entry is open for teachers.',
-                    )
-                  }
-                >
-                  Open marks entry
-                </Button>
-              </>
-            )}
-            {manage && e.status === 'MARKS_ENTRY' && (
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    run(
-                      () => setStatus.mutateAsync({ id, status: 'SCHEDULED' }),
-                      'Marks entry paused.',
-                    )
-                  }
-                >
-                  Pause marks entry
-                </Button>
-                <Button
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: 'Finalise results?',
-                        message: 'Marks and grades are locked permanently after this.',
-                        confirmLabel: 'Finalise',
-                      })
-                    )
-                      void run(() => finalize.mutateAsync(id), 'Results finalised and locked.');
-                  }}
-                  loading={finalize.isPending}
-                >
-                  Finalise results
-                </Button>
-              </>
-            )}
-          </div>
-        }
-      />
+      <ExamHero exam={e} />
+
+      {hasActions && (
+        <div className="mb-3 flex flex-wrap justify-end gap-2 sm:mb-4 [&>button]:flex-1 sm:[&>button]:flex-none">
+          {actions}
+        </div>
+      )}
       {message && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
 
-      <div className="space-y-6">
-        <Card>
-          <div className="flex items-center justify-between border-b border-gray-200 p-4">
-            <h2 className="font-semibold text-brand-navy">Papers</h2>
-            {manage && (e.status === 'DRAFT' || e.status === 'SCHEDULED') && (
-              <Button size="sm" variant="secondary" onClick={() => setEditingSubjects(true)}>
-                Edit papers
-              </Button>
-            )}
-          </div>
-          {e.subjects.length === 0 ? (
-            <EmptyState
-              title="No papers yet"
-              description="Add the subjects (and components such as Theory/Practical) with maximum marks."
-            />
-          ) : (
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Paper</th>
-                  <th className="px-4 py-2 font-medium">Date</th>
-                  <th className="px-4 py-2 text-right font-medium">Max</th>
-                  <th className="px-4 py-2 text-right font-medium">Pass</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {e.subjects.map((s) => (
-                  <tr key={s.id}>
-                    <td className="px-4 py-2">
-                      {s.label}
-                      {s.subjectType === 'OPTIONAL' && (
-                        <span className="text-xs text-ink-muted"> (optional)</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2 text-ink-muted">
-                      {s.examDate ? formatDate(s.examDate) : '—'}
-                    </td>
-                    <td className="px-4 py-2 text-right">{s.maxMarks}</td>
-                    <td className="px-4 py-2 text-right">{s.passMarks}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
-
-        {e.status !== 'DRAFT' && (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-4">
-              <h2 className="font-semibold text-brand-navy">Marks progress</h2>
-              <div className="flex flex-wrap gap-2">
-                {sections.map(([sid, label]) => (
-                  <Link
-                    key={sid}
-                    to={`/admin/exams/${id}/results?sectionId=${sid}`}
-                    className="text-sm text-brand-navy hover:underline"
-                  >
-                    Results {label.split('– ')[1] ? `· ${label.split('– ')[1]}` : label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-            {progress.isLoading ? (
-              <PageSpinner />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                    <tr>
-                      <th className="px-4 py-2 font-medium">Paper</th>
-                      <th className="px-4 py-2 font-medium">Section</th>
-                      <th className="px-4 py-2 font-medium">Teacher</th>
-                      <th className="px-4 py-2 text-right font-medium">Not entered</th>
-                      <th className="px-4 py-2 text-right font-medium">Draft</th>
-                      <th className="px-4 py-2 text-right font-medium">Submitted</th>
-                      <th className="px-4 py-2 text-right font-medium">Approved</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {(progress.data ?? []).map((r) => (
-                      <tr
-                        key={`${r.examSubjectId}-${r.sectionId}`}
-                        aria-label={`${r.subjectLabel} ${r.sectionLabel}`}
-                      >
-                        <td className="px-4 py-2">{r.subjectLabel}</td>
-                        <td className="px-4 py-2 text-ink-muted">{r.sectionLabel}</td>
-                        <td className="px-4 py-2 text-ink-muted">{r.teachers.join(', ') || '—'}</td>
-                        <td
-                          className={`px-4 py-2 text-right ${r.notEntered ? 'text-amber-700' : ''}`}
-                        >
-                          {r.notEntered}
-                        </td>
-                        <td className="px-4 py-2 text-right">{r.draft}</td>
-                        <td
-                          className={`px-4 py-2 text-right ${r.submitted ? 'font-semibold text-amber-700' : ''}`}
-                        >
-                          {r.submitted}
-                        </td>
-                        <td className="px-4 py-2 text-right">{r.approved + r.final}</td>
-                        <td className="px-4 py-2 text-right">
-                          <Link
-                            to={`/admin/exams/${id}/marks?subject=${r.examSubjectId}&section=${r.sectionId}`}
-                            className="text-sm text-brand-navy hover:underline"
-                          >
-                            {r.submitted ? 'Review' : 'Open'}
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
+      <nav
+        aria-label="Exam sections"
+        className="mb-3 flex gap-1 overflow-x-auto border-b border-gray-200 sm:mb-4"
+      >
+        <button
+          type="button"
+          className={tabClass(tab === 'overview')}
+          onClick={() => setTab('overview')}
+          aria-current={tab === 'overview' ? 'page' : undefined}
+        >
+          <LayoutGrid className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" /> Overview
+        </button>
+        {showProgress && (
+          <button
+            type="button"
+            className={tabClass(tab === 'progress')}
+            onClick={() => setTab('progress')}
+            aria-current={tab === 'progress' ? 'page' : undefined}
+          >
+            <ChartColumn className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+            <span>
+              <span className="hidden sm:inline">Marks p</span>
+              <span className="sm:hidden">P</span>rogress
+            </span>
+          </button>
         )}
+        {showProgress &&
+          sections.map(([sid, label]) => (
+            <Link
+              key={sid}
+              to={`/admin/exams/${id}/results?sectionId=${sid}`}
+              className={tabClass(false)}
+            >
+              <FileText
+                className="hidden h-3.5 w-3.5 min-[400px]:block sm:h-4 sm:w-4"
+                aria-hidden="true"
+              />
+              Results {label.split('– ')[1] ? `– ${label.split('– ')[1]}` : label}
+            </Link>
+          ))}
+      </nav>
+
+      <div className="space-y-3 sm:space-y-4">
+        {tab === 'overview' && (
+          <>
+            <PapersCard
+              exam={e}
+              onEdit={
+                manage && (e.status === 'DRAFT' || e.status === 'SCHEDULED')
+                  ? () => setEditingSubjects(true)
+                  : undefined
+              }
+            />
+            {progressCard}
+          </>
+        )}
+        {tab === 'progress' && progressCard}
       </div>
       {editingSubjects && <PapersModal exam={e} onClose={() => setEditingSubjects(false)} />}
     </div>
