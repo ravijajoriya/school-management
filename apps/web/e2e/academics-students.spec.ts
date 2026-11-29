@@ -83,10 +83,12 @@ test.describe('Academics, staff & students', () => {
     await staffDialog.getByLabel('Email').fill(ACCOUNTS.teacher.email);
     await staffDialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('heading', { name: 'Sunita Verma' })).toBeVisible();
-    await expect(page.getByText(/EMP-\d{4}/)).toBeVisible();
+    await expect(page.getByText(/^EMP-\d{4}$/)).toBeVisible();
     await page.getByRole('button', { name: 'Link existing login' }).click();
     await page.getByRole('button', { name: `Link ${ACCOUNTS.teacher.fullName}` }).click();
-    await expect(page.getByText(`Signs in with ${ACCOUNTS.teacher.email}`)).toBeVisible();
+    await expect(page.getByText('Signs in with').locator('..')).toContainText(
+      ACCOUNTS.teacher.email,
+    );
 
     // 3. Section with Sunita as class teacher.
     await navTo(page, 'Classes & Sections');

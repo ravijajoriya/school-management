@@ -11,10 +11,23 @@ import {
   type EmployeeDetail,
   type EmployeeStatus,
 } from '@school/shared';
-import { ArrowLeft, CalendarOff, IdCard, Plus, UsersRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  CalendarDays,
+  CalendarOff,
+  FileText,
+  IdCard,
+  Link2,
+  Pencil,
+  Plus,
+  Unlink,
+  UserRound,
+  UsersRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
   Badge,
@@ -25,7 +38,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -33,7 +45,7 @@ import {
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
-import { formatDate, todayIso } from '@/lib/format';
+import { todayIso } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useRoles, useUsers } from '../api';
 import { LeaveHistoryCard } from '@/features/leave/LeaveHistoryCard';
@@ -63,8 +75,8 @@ import { ExportButtons } from '@/features/reports/components/ExportButtons';
 import { useViewMode } from '@/lib/use-view-mode';
 import { StaffCard, StaffMenu, StaffStatusPill, StaffTile } from './StaffListParts';
 import { leaveText } from './staff-format';
-
-const STATUS_TONE = { ACTIVE: 'green', INACTIVE: 'gray', LEFT: 'red' } as const;
+import { BasicInfoCard, ThisYearCard } from './StaffDetailParts';
+import { SectionCard } from '@/components/common/SectionCard';
 
 export function EmployeesPage() {
   const navigate = useNavigate();
@@ -483,160 +495,226 @@ function EmployeeFormModal({
   );
 }
 
+type StaffTab = 'overview' | 'classes' | 'leave' | 'documents' | 'login';
+
 export function EmployeeDetailPage() {
-  const confirm = useConfirm();
   const { id = '' } = useParams();
   const employee = useEmployee(id);
   const { can } = useAuth();
+  const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const [creatingLogin, setCreatingLogin] = useState(false);
   const [linking, setLinking] = useState(false);
-  const link = useLinkEmployeeUser();
   if (employee.isLoading) return <PageSpinner />;
   if (employee.isError || !employee.data) return <Alert>{errorMessages(employee.error)[0]}</Alert>;
   const e = employee.data;
   const manage = can(PERMISSIONS.EMPLOYEES_MANAGE);
+  const seeLeave = can(PERMISSIONS.LEAVE_READ);
+  const tabs = [
+    ['overview', 'Overview', UserRound],
+    ['classes', 'Classes', BookOpen],
+    ...(seeLeave ? [['leave', 'Leave', CalendarDays] as const] : []),
+    ['documents', 'Documents', FileText],
+    ['login', 'Login', Link2],
+  ] as const;
+  const requested = params.get('tab') as StaffTab | null;
+  const tab: StaffTab = tabs.some(([k]) => k === requested) ? requested! : 'overview';
+  const setTab = (t: StaffTab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
+
+  const classes = <ThisYearCard employee={e} />;
+  const leave = seeLeave && <LeaveHistoryCard employeeId={e.id} />;
+  const documents = (compact: boolean) => (
+    <DocumentsPanel
+      basePath={`/employees/${e.id}`}
+      refreshKey="employee"
+      documents={e.documents}
+      types={EMPLOYEE_DOCUMENT_TYPES}
+      canManage={manage}
+      canDownload={manage}
+      compact={compact}
+    />
+  );
+  const login = (
+    <LoginCard
+      employee={e}
+      onCreate={() => setCreatingLogin(true)}
+      onLink={() => setLinking(true)}
+    />
+  );
+
   return (
-    <div className="max-w-5xl">
+    <div className="mx-auto max-w-5xl">
       <Link
         to="/admin/staff"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All staff
       </Link>
-      <PageHeader
-        title={e.fullName}
-        description={`${e.employeeCode} · ${e.designation}`}
-        actions={
-          manage && (
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              Edit details
-            </Button>
-          )
-        }
-      />
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-6">
-          <Card className="p-5">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {[
-                [
-                  'Status',
-                  <Badge key="s" tone={STATUS_TONE[e.status]}>
-                    {EMPLOYEE_STATUS_LABELS[e.status]}
-                  </Badge>,
-                ],
-                ['Department', e.department ?? '—'],
-                ['Employment', e.employmentType ? EMPLOYMENT_TYPE_LABELS[e.employmentType] : '—'],
-                ['Joined', formatDate(e.joiningDate)],
-                ['Phone', e.phone ?? '—'],
-                ['Email', e.email ?? '—'],
-                ['Date of birth', formatDate(e.dateOfBirth)],
-                ...(e.licenceNumber
-                  ? [
-                      [
-                        'Driving licence',
-                        `${e.licenceNumber} · valid until ${formatDate(e.licenceExpiry)}`,
-                      ],
-                    ]
-                  : []),
-                ...(e.onLeave ? [['Today', leaveText(e.onLeave)]] : []),
-              ].map(([k, v]) => (
-                <div key={k as string}>
-                  <dt className="text-ink-muted">{k}</dt>
-                  <dd className="text-ink">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">This year</h2>
-            {e.classTeacherOf.length > 0 && (
-              <p className="mt-2 text-sm text-ink">
-                Class teacher of <strong>{e.classTeacherOf.join(', ')}</strong>
-              </p>
-            )}
-            {e.assignments.length ? (
-              <ul className="mt-2 space-y-1 text-sm text-ink">
-                {e.assignments.map((a, i) => (
-                  <li key={i}>
-                    {a.subject} — {a.sectionLabel}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-ink-muted">
-                No teaching assignments in the current year.
-              </p>
-            )}
-          </Card>
-          <DocumentsPanel
-            basePath={`/employees/${e.id}`}
-            refreshKey="employee"
-            documents={e.documents}
-            types={EMPLOYEE_DOCUMENT_TYPES}
-            canManage={manage}
-            canDownload={manage}
+
+      {/* Header card */}
+      <div className="relative mb-3 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-100/70 p-3.5 ring-1 ring-blue-100 sm:mb-4 sm:p-5">
+        <span
+          className="pointer-events-none absolute -bottom-12 right-6 h-40 w-40 rounded-full bg-blue-200/30 blur-2xl"
+          aria-hidden="true"
+        />
+        <div className="relative flex items-center gap-3 sm:gap-5">
+          <InitialsAvatar
+            name={e.fullName}
+            className="h-16 w-16 text-xl shadow-md ring-4 ring-white sm:h-24 sm:w-24 sm:text-3xl"
           />
-          {can(PERMISSIONS.LEAVE_READ) && <LeaveHistoryCard employeeId={e.id} />}
+          <div className={`min-w-0 flex-1 ${manage ? 'pr-[5.5rem] sm:pr-32' : ''}`}>
+            <h1 className="text-lg font-bold leading-tight text-brand-navy sm:text-2xl">
+              {e.fullName}
+            </h1>
+            <p className="text-xs text-ink-muted sm:text-sm">
+              {e.employeeCode} · {e.designation}
+            </p>
+            <div className="mt-1.5">
+              <StaffStatusPill employee={e} />
+            </div>
+            {e.onLeave && <p className="mt-1 text-xs text-orange-700">{leaveText(e.onLeave)}</p>}
+          </div>
         </div>
-        <Card className="h-fit space-y-3 p-5">
-          <h2 className="font-semibold text-brand-navy">Login</h2>
-          {e.user ? (
-            <>
-              <p className="text-sm text-ink">
-                Signs in with <strong>{e.user.email ?? e.user.phone}</strong>{' '}
-                <Badge tone={e.user.status === 'ACTIVE' ? 'green' : 'gray'}>
-                  {e.user.status.toLowerCase()}
-                </Badge>
-              </p>
-              {manage && can(PERMISSIONS.USERS_UPDATE) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={link.isPending}
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: `Unlink this login from ${e.fullName}?`,
-                        message: `The login itself is not deleted.`,
-                        confirmLabel: 'Unlink',
-                        tone: 'danger',
-                      })
-                    )
-                      void link.mutate({ id: e.id, userId: null });
-                  }}
-                >
-                  Unlink login
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-ink-muted">This staff member cannot sign in yet.</p>
-              <div className="flex flex-wrap gap-2">
-                {manage && can(PERMISSIONS.USERS_CREATE) && (
-                  <Button onClick={() => setCreatingLogin(true)} disabled={!e.email && !e.phone}>
-                    Create login
-                  </Button>
-                )}
-                {manage && can(PERMISSIONS.USERS_UPDATE) && can(PERMISSIONS.USERS_READ) && (
-                  <Button variant="secondary" onClick={() => setLinking(true)}>
-                    Link existing login
-                  </Button>
-                )}
-              </div>
-              {!e.email && !e.phone && (
-                <p className="text-xs text-ink-muted">Add a phone or email first.</p>
-              )}
-            </>
-          )}
-        </Card>
+        {manage && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-gray-50 sm:right-5 sm:px-3 sm:py-2 sm:text-sm"
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit details
+          </button>
+        )}
       </div>
+
+      {/* Tabs */}
+      <div
+        role="tablist"
+        aria-label="Staff sections"
+        className="mb-3 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200/80 sm:mb-4"
+      >
+        {tabs.map(([key, label, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`flex flex-1 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1 py-2 text-[11px] font-medium transition-colors min-[400px]:gap-1 min-[400px]:text-[11.5px] sm:gap-1.5 sm:px-3 sm:text-sm ${
+              tab === key
+                ? 'bg-brand-navy text-white shadow-sm'
+                : 'text-ink hover:bg-brand-gold-light hover:text-brand-navy'
+            }`}
+          >
+            <Icon
+              className="h-3 w-3 shrink-0 min-[400px]:h-3.5 min-[400px]:w-3.5 sm:h-4 sm:w-4"
+              aria-hidden="true"
+            />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+          <BasicInfoCard employee={e} />
+          {classes}
+          {leave && <div className="lg:col-span-2">{leave}</div>}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2">
+            {documents(true)}
+            {login}
+          </div>
+        </div>
+      )}
+      {tab === 'classes' && classes}
+      {tab === 'leave' && leave}
+      {tab === 'documents' && documents(false)}
+      {tab === 'login' && login}
+
       {editing && <EmployeeFormModal employee={e} onClose={() => setEditing(false)} />}
       {creatingLogin && <CreateLoginModal employee={e} onClose={() => setCreatingLogin(false)} />}
       {linking && <LinkLoginModal employee={e} onClose={() => setLinking(false)} />}
     </div>
+  );
+}
+
+/** How the staff member signs in: unlink, or create / link a login. */
+function LoginCard({
+  employee: e,
+  onCreate,
+  onLink,
+}: {
+  employee: EmployeeDetail;
+  onCreate: () => void;
+  onLink: () => void;
+}) {
+  const confirm = useConfirm();
+  const { can } = useAuth();
+  const link = useLinkEmployeeUser();
+  const manage = can(PERMISSIONS.EMPLOYEES_MANAGE);
+  return (
+    <SectionCard icon={Link2} title="Login" tone="green" className="h-fit">
+      {e.user ? (
+        <>
+          <p className="text-[13px] text-ink-muted sm:text-sm">Signs in with</p>
+          <p className="break-all text-[13px] font-bold text-ink sm:text-sm">
+            {e.user.email ?? e.user.phone}
+          </p>
+          <span
+            className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold sm:text-xs ${
+              e.user.status === 'ACTIVE'
+                ? 'bg-green-100 text-green-700'
+                : 'bg-gray-100 text-gray-600'
+            }`}
+          >
+            {e.user.status.charAt(0) + e.user.status.slice(1).toLowerCase()}
+          </span>
+          {manage && can(PERMISSIONS.USERS_UPDATE) && (
+            <div className="mt-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={link.isPending}
+                className="-ml-2"
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      title: `Unlink this login from ${e.fullName}?`,
+                      message: `The login itself is not deleted.`,
+                      confirmLabel: 'Unlink',
+                      tone: 'danger',
+                    })
+                  )
+                    void link.mutate({ id: e.id, userId: null });
+                }}
+              >
+                <Unlink className="h-4 w-4" aria-hidden="true" /> Unlink login
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-[13px] text-ink-muted sm:text-sm">
+            This staff member cannot sign in yet.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {manage && can(PERMISSIONS.USERS_CREATE) && (
+              <Button size="sm" onClick={onCreate} disabled={!e.email && !e.phone}>
+                Create login
+              </Button>
+            )}
+            {manage && can(PERMISSIONS.USERS_UPDATE) && can(PERMISSIONS.USERS_READ) && (
+              <Button size="sm" variant="secondary" onClick={onLink}>
+                Link existing login
+              </Button>
+            )}
+          </div>
+          {!e.email && !e.phone && (
+            <p className="mt-2 text-xs text-ink-muted">Add a phone or email first.</p>
+          )}
+        </>
+      )}
+    </SectionCard>
   );
 }
 
