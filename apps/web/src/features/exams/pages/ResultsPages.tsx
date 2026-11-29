@@ -1,85 +1,135 @@
 import { EXAM_TYPE_LABELS, type ResultStatus } from '@school/shared';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, ChartColumn, FileText, Printer, Sheet, SquareCheckBig } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  PageHeader,
-  PageSpinner,
-  Select,
-} from '@/components/ui';
+import { Alert, Button, Card, EmptyState, PageSpinner, Select } from '@/components/ui';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
-import { useExamProgress, useReportCard, useSectionResults } from '../exams-api';
+import { PapersCard } from '../components/ExamDetailParts';
+import {
+  ClassRankCard,
+  MarksSheetCard,
+  ResultStats,
+  ResultsHero,
+  SubjectPerformanceCard,
+} from '../components/ResultsParts';
+import { useExamination, useExamProgress, useReportCard, useSectionResults } from '../exams-api';
 import { ExportButtons } from '@/features/reports/components/ExportButtons';
 
-const RESULT_TONE: Record<ResultStatus, 'green' | 'red' | 'amber'> = {
-  PASS: 'green',
-  FAIL: 'red',
-  INCOMPLETE: 'amber',
-};
 const RESULT_LABEL: Record<ResultStatus, string> = {
   PASS: 'Pass',
   FAIL: 'Fail',
   INCOMPLETE: 'Incomplete',
 };
 
+type ResultsView = 'overview' | 'sheet' | 'subjects';
+
 export function SectionResultsPage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const sectionId = params.get('sectionId') ?? '';
+  const requested = params.get('view');
+  const view: ResultsView =
+    requested === 'sheet' || requested === 'subjects' ? requested : 'overview';
+  const setView = (v: ResultsView) =>
+    setParams(
+      { ...(sectionId ? { sectionId } : {}), ...(v === 'overview' ? {} : { view: v }) },
+      { replace: true },
+    );
   const progress = useExamProgress(id);
+  const exam = useExamination(id);
   const sections = [
     ...new Map((progress.data ?? []).map((r) => [r.sectionId, r.sectionLabel])).entries(),
   ];
   const results = useSectionResults(id, sectionId);
   const r = results.data;
+  const tabs: [ResultsView, string, typeof Sheet][] = [
+    ['overview', 'Overview', SquareCheckBig],
+    ['sheet', 'Marks sheet', Sheet],
+    ['subjects', 'Subject performance', ChartColumn],
+  ];
   return (
-    <div>
+    <div className="mx-auto max-w-5xl">
       <Link
         to={`/admin/exams/${id}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline print:hidden"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-brand-navy hover:underline print:hidden"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to exam
       </Link>
-      <PageHeader
-        title={
-          r
-            ? `Results · ${r.exam.name} · ${r.section.className} – ${r.section.sectionName}`
-            : 'Results'
-        }
-        description={
-          r
-            ? `${r.section.academicYear} · ${r.gradingScale ? `grading: ${r.gradingScale.name}` : 'no grading scale yet'} · ${r.exam.final ? 'final results' : 'provisional — marks may still change'}`
-            : undefined
-        }
-        actions={
-          <div className="flex gap-2 print:hidden">
-            <Select
-              value={sectionId}
-              onChange={(e) => setParams({ sectionId: e.target.value })}
-              aria-label="Section"
-              className="max-w-[200px]"
+      {r ? (
+        <ResultsHero results={r} exam={exam.data} />
+      ) : (
+        <h1 className="mb-3 text-xl font-bold text-brand-navy">Results</h1>
+      )}
+
+      {r && (
+        <nav
+          aria-label="Result views"
+          className="mb-3 flex overflow-x-auto border-b border-gray-200 sm:mb-4 print:hidden"
+        >
+          {tabs.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setView(key)}
+              aria-current={view === key ? 'page' : undefined}
+              className={`inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2.5 pt-1 text-[12.5px] font-medium transition-colors sm:flex-none sm:px-4 sm:text-sm ${
+                view === key
+                  ? 'border-brand-navy font-semibold text-brand-navy'
+                  : 'border-transparent text-ink-muted hover:text-brand-navy'
+              }`}
             >
-              <option value="">Select section</option>
-              {sections.map(([sid, label]) => (
-                <option key={sid} value={sid}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-            {sectionId && (
-              <ExportButtons report="exam-results" params={{ examinationId: id, sectionId }} />
-            )}
-            <Button variant="secondary" onClick={() => window.print()}>
-              <Printer className="h-4 w-4" aria-hidden="true" /> Print
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {key === 'subjects' ? (
+                <span>
+                  <span className="hidden min-[400px]:inline">Subject </span>
+                  <span className="min-[400px]:hidden">Subjects</span>
+                  <span className="hidden min-[400px]:inline">performance</span>
+                </span>
+              ) : (
+                label
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 sm:mb-4 print:hidden">
+        <Select
+          key={sections.length}
+          value={sectionId}
+          onChange={(e) =>
+            setParams({ sectionId: e.target.value, ...(view === 'overview' ? {} : { view }) })
+          }
+          aria-label="Section"
+          className="w-full sm:w-56"
+        >
+          <option value="">Select section</option>
+          {sections.map(([sid, label]) => (
+            <option key={sid} value={sid}>
+              {label}
+            </option>
+          ))}
+        </Select>
+        <div className="flex w-full gap-1.5 sm:w-auto sm:gap-2 [&_button]:flex-auto [&_button]:gap-1 [&_button]:whitespace-nowrap [&_button]:px-2 [&_button]:text-xs sm:[&_button]:gap-2 sm:[&_button]:px-3 sm:[&_button]:text-sm">
+          {sectionId && (
+            <ExportButtons
+              report="exam-results"
+              params={{ examinationId: id, sectionId }}
+              size="md"
+              className="contents"
+            />
+          )}
+          <Button variant="secondary" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" aria-hidden="true" /> Print
+          </Button>
+          {r && (
+            <Button variant="secondary" onClick={() => setView('sheet')}>
+              <FileText className="h-4 w-4" aria-hidden="true" /> Report cards
             </Button>
-          </div>
-        }
-      />
+          )}
+        </div>
+      </div>
+
       {!sectionId ? (
         <EmptyState title="Choose a section" />
       ) : results.isLoading ? (
@@ -87,127 +137,23 @@ export function SectionResultsPage() {
       ) : results.isError || !r ? (
         <Alert>{errorMessages(results.error)[0]}</Alert>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3 sm:space-y-4">
           {!r.exam.final && (
             <Alert tone="warning">These results are provisional until the exam is finalised.</Alert>
           )}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            {[
-              ['Students', String(r.overall.students)],
-              ['Passed', String(r.overall.passed)],
-              ['Failed', String(r.overall.failed)],
-              ['Pass %', r.overall.passPercent === null ? '—' : `${r.overall.passPercent}%`],
-              ['Class average', r.overall.average === null ? '—' : `${r.overall.average}%`],
-            ].map(([label, value]) => (
-              <Card key={label} className="p-4">
-                <p className="text-xs uppercase tracking-wide text-ink-muted">{label}</p>
-                <p className="mt-1 text-xl font-bold text-brand-navy">{value}</p>
-              </Card>
-            ))}
-          </div>
-
-          <Card className="overflow-x-auto">
-            <h2 className="border-b border-gray-200 p-4 font-semibold text-brand-navy">
-              Mark sheet
-            </h2>
-            <table data-pin-second className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Roll</th>
-                  <th className="px-3 py-2 font-medium">Student</th>
-                  {r.subjects.map((s) => (
-                    <th key={s.classSubjectId} className="px-3 py-2 text-right font-medium">
-                      {s.subjectName}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-medium">Total</th>
-                  <th className="px-3 py-2 text-right font-medium">%</th>
-                  <th className="px-3 py-2 font-medium">Grade</th>
-                  <th className="px-3 py-2 font-medium">Result</th>
-                  <th className="px-3 py-2 font-medium">Rank</th>
-                  <th className="print:hidden" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {r.students.map((s) => (
-                  <tr key={s.enrolmentId} aria-label={s.fullName}>
-                    <td className="px-3 py-2 text-ink-muted">{s.rollNumber ?? ''}</td>
-                    <td className="px-3 py-2 font-medium text-ink">{s.fullName}</td>
-                    {r.subjects.map((sub) => {
-                      const x = s.subjects.find((y) => y.classSubjectId === sub.classSubjectId);
-                      return (
-                        <td
-                          key={sub.classSubjectId}
-                          className={`px-3 py-2 text-right ${x && !x.passed && !x.missing ? 'font-semibold text-red-700' : ''}`}
-                        >
-                          {!x ? (
-                            <span className="text-ink-muted">—</span>
-                          ) : x.missing ? (
-                            <span className="text-amber-700">?</span>
-                          ) : (
-                            `${x.obtained}`
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="px-3 py-2 text-right">
-                      {s.obtained}/{s.max}
-                    </td>
-                    <td className="px-3 py-2 text-right">{s.percentage}</td>
-                    <td className="px-3 py-2 font-semibold">{s.grade ?? '—'}</td>
-                    <td className="px-3 py-2">
-                      <Badge tone={RESULT_TONE[s.result]}>{RESULT_LABEL[s.result]}</Badge>
-                    </td>
-                    <td className="px-3 py-2">{s.rank ?? '—'}</td>
-                    <td className="px-3 py-2 text-right print:hidden">
-                      <Link
-                        to={`/admin/exams/${id}/report-cards/${s.enrolmentId}`}
-                        className="text-sm text-brand-navy hover:underline"
-                      >
-                        Report card
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-
-          <Card className="overflow-x-auto">
-            <h2 className="border-b border-gray-200 p-4 font-semibold text-brand-navy">
-              Subject performance
-            </h2>
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Subject</th>
-                  <th className="px-4 py-2 text-right font-medium">Appeared</th>
-                  <th className="px-4 py-2 text-right font-medium">Pass %</th>
-                  <th className="px-4 py-2 text-right font-medium">Average %</th>
-                  <th className="px-4 py-2 text-right font-medium">Highest</th>
-                  <th className="px-4 py-2 text-right font-medium">Lowest</th>
-                  <th className="px-4 py-2 font-medium">Grades</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {r.subjects.map((s) => (
-                  <tr key={s.classSubjectId}>
-                    <td className="px-4 py-2 font-medium">{s.subjectName}</td>
-                    <td className="px-4 py-2 text-right">{s.appeared}</td>
-                    <td className="px-4 py-2 text-right">{s.passPercent ?? '—'}</td>
-                    <td className="px-4 py-2 text-right">{s.average ?? '—'}</td>
-                    <td className="px-4 py-2 text-right">{s.highest ?? '—'}</td>
-                    <td className="px-4 py-2 text-right">{s.lowest ?? '—'}</td>
-                    <td className="px-4 py-2 text-xs text-ink-muted">
-                      {Object.entries(s.gradeDistribution)
-                        .map(([g, n]) => `${g}: ${n}`)
-                        .join(' · ')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+          {view === 'overview' && (
+            <>
+              <ResultStats overall={r.overall} />
+              {exam.data && <PapersCard exam={exam.data} />}
+              <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                <SubjectPerformanceCard subjects={r.subjects} />
+                <ClassRankCard students={r.students} onViewAll={() => setView('sheet')} />
+              </div>
+              <MarksSheetCard examId={id} results={r} />
+            </>
+          )}
+          {view === 'sheet' && <MarksSheetCard examId={id} results={r} />}
+          {view === 'subjects' && <SubjectPerformanceCard subjects={r.subjects} full />}
         </div>
       )}
     </div>

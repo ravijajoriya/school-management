@@ -14,11 +14,14 @@ export function ExportButtons({
   params = {},
   disabled,
   size = 'sm',
+  className = 'inline-flex flex-wrap items-center gap-2',
 }: {
   report: ReportExportKey;
   params?: Record<string, string | undefined>;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  /** Layout of the wrapper (e.g. `contents` to let the buttons join a parent grid). */
+  className?: string;
 }) {
   const { can } = useAuth();
   const [busy, setBusy] = useState<ExportFormat | null>(null);
@@ -36,7 +39,7 @@ export function ExportButtons({
     }
   };
   return (
-    <span className="inline-flex flex-wrap items-center gap-2 print:hidden">
+    <span className={`${className} print:hidden`}>
       <Button
         size={size}
         variant="secondary"
