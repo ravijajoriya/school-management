@@ -113,10 +113,12 @@ export function EmployeesPage() {
         illustration={<StaffIllustration />}
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 sm:mb-4 sm:gap-3 [&_button]:text-[13px] sm:[&_button]:text-sm">
+      {/* One row on phones too: CSV and Excel on the left, Add staff member on the right. */}
+      <div className="mb-3 flex items-center gap-1.5 sm:mb-4 sm:gap-3 [&_button]:gap-1.5 [&_button]:whitespace-nowrap [&_button]:px-2.5 [&_button]:text-[13px] sm:[&_button]:gap-2 sm:[&_button]:px-4 sm:[&_button]:text-sm">
         <ExportButtons
           size="md"
           report="staff"
+          className="flex shrink-0 items-center gap-1.5 sm:gap-3"
           params={{
             status: status || undefined,
             roleId: roleId || undefined,
@@ -124,7 +126,7 @@ export function EmployeesPage() {
           }}
         />
         <PermissionGate permissions={[PERMISSIONS.EMPLOYEES_MANAGE]}>
-          <Button onClick={() => setAdding(true)} className="ml-auto">
+          <Button onClick={() => setAdding(true)} className="ml-auto shrink-0">
             <Plus className="h-4 w-4" aria-hidden="true" /> Add staff member
           </Button>
         </PermissionGate>
