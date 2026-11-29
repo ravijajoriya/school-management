@@ -15,8 +15,20 @@ import {
   type PaymentMode,
   type StudentLedger,
 } from '@school/shared';
-import { ArrowLeft, Printer, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  AlarmClock,
+  ArrowLeft,
+  ArrowLeftRight,
+  BookOpen,
+  CalendarDays,
+  CircleCheck,
+  Layers,
+  Printer,
+  Search,
+  Sparkles,
+  UserRound,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
@@ -30,6 +42,7 @@ import {
   PageHeader,
   PageSpinner,
   Select,
+  Textarea,
 } from '@/components/ui';
 import { useStudents } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
@@ -48,6 +61,8 @@ import {
   useStudentLedger,
 } from '../fees-api';
 import { useConfirm, usePrompt } from '@/lib/dialogs';
+import { SectionCard } from '@/components/common/SectionCard';
+import { InitialsAvatar, SearchBox } from '@/components/common/ListParts';
 
 const DUE_TONE: Record<DueStatus, 'gray' | 'amber' | 'green' | 'navy'> = {
   OPEN: 'gray',
@@ -687,47 +702,49 @@ export function CollectFeesPage() {
   const debounced = useDebouncedValue(search);
   const results = useStudents({ search: debounced, pageSize: 8 });
   return (
-    <div className="max-w-5xl">
-      <PageHeader
-        title="Collect fees"
-        description="Find the student, choose what is being paid, and issue the receipt."
-      />
+    <div className="mx-auto max-w-3xl pb-2">
+      <div className="mb-3 sm:mb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+          Collect Fees
+        </h1>
+        <span
+          className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+          aria-hidden="true"
+        />
+        <p className="mt-2 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Find the student, choose what is being paid, and issue the receipt.
+        </p>
+      </div>
       {!studentId ? (
-        <Card className="p-5">
-          <Field label="Find student" htmlFor="cf-search">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted"
-                aria-hidden="true"
-              />
-              <Input
-                id="cf-search"
-                type="search"
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Name, admission number or parent phone"
-                autoFocus
-              />
-            </div>
-          </Field>
+        <SectionCard icon={Search} title="Find student">
+          <label htmlFor="cf-search" className="sr-only">
+            Find student
+          </label>
+          <SearchBox
+            id="cf-search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Name, admission no. or phone"
+            autoFocus
+          />
           {debounced && (
             <ul className="mt-3 divide-y divide-gray-100">
               {results.data?.items.map((s) => (
                 <li key={s.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
+                    className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left hover:bg-surface"
                     onClick={() => setParams({ studentId: s.id })}
                   >
-                    <span>
-                      <span className="font-medium text-ink">{s.fullName}</span>{' '}
-                      <span className="text-sm text-ink-muted">· {s.admissionNumber}</span>
-                    </span>
-                    <span className="text-sm text-ink-muted">
-                      {s.enrolment
-                        ? `${s.enrolment.className} – ${s.enrolment.sectionName}`
-                        : 'Not enrolled'}
+                    <InitialsAvatar name={s.fullName} className="h-9 w-9 text-xs" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold text-ink">{s.fullName}</span>
+                      <span className="block text-xs text-ink-muted">
+                        {s.admissionNumber} ·{' '}
+                        {s.enrolment
+                          ? `${s.enrolment.className} – ${s.enrolment.sectionName}`
+                          : 'Not enrolled'}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -737,7 +754,7 @@ export function CollectFeesPage() {
               )}
             </ul>
           )}
-        </Card>
+        </SectionCard>
       ) : (
         <CollectForStudent studentId={studentId} yearId={yearId} onChange={() => setParams({})} />
       )}
@@ -755,12 +772,46 @@ function CollectForStudent({
   onChange: () => void;
 }) {
   const ledger = useStudentLedger(studentId, yearId);
+  // Kept here: the form remounts with fresh dues after a payment is recorded.
+  const [recorded, setRecorded] = useState<{ paymentId: string; receiptNumber: string } | null>(
+    null,
+  );
   if (ledger.isLoading) return <PageSpinner />;
   if (ledger.isError || !ledger.data) return <Alert>{errorMessages(ledger.error)[0]}</Alert>;
-  return <PaymentForm key={ledger.dataUpdatedAt} ledger={ledger.data} onChange={onChange} />;
+  return (
+    <>
+      {recorded && (
+        <div className="mb-3">
+          <Alert tone="success">
+            Payment recorded — receipt {recorded.receiptNumber}.{' '}
+            <Link
+              to={`/admin/fees/receipts/${recorded.paymentId}`}
+              className="font-semibold underline"
+            >
+              View receipt
+            </Link>
+          </Alert>
+        </div>
+      )}
+      <PaymentForm
+        key={ledger.dataUpdatedAt}
+        ledger={ledger.data}
+        onChange={onChange}
+        onRecorded={setRecorded}
+      />
+    </>
+  );
 }
 
-function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: () => void }) {
+function PaymentForm({
+  ledger,
+  onChange,
+  onRecorded,
+}: {
+  ledger: StudentLedger;
+  onChange: () => void;
+  onRecorded: (r: { paymentId: string; receiptNumber: string }) => void;
+}) {
   const navigate = useNavigate();
   const record = useRecordPayment();
   const open = useMemo(() => ledger.dues.filter((d) => d.balance > 0), [ledger.dues]);
@@ -775,11 +826,13 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
     chequeDate: todayIso(),
     notes: '',
   });
-  const [quick, setQuick] = useState('');
+  const total = Object.values(alloc).reduce((sum, v) => sum + (Number(v) || 0), 0);
+  const [quick, setQuick] = useState(() => (total > 0 ? String(total) : ''));
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
   const e = ledger.enrolment;
-  const total = Object.values(alloc).reduce((s, v) => s + (Number(v) || 0), 0);
+  const allFull = open.length > 0 && open.every((d) => Number(alloc[d.id]) > 0);
 
   /** Spread an amount over dues, oldest first (the usual counter practice). */
   const autoAllocate = () => {
@@ -793,10 +846,20 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
     }
     setAlloc(next);
   };
+  const toggle = (d: DueItem) =>
+    setAlloc((a) => {
+      const next = { ...a };
+      if (Number(next[d.id]) > 0) delete next[d.id];
+      else next[d.id] = String(d.balance);
+      return next;
+    });
+  const toggleAll = () =>
+    setAlloc(allFull ? {} : Object.fromEntries(open.map((d) => [d.id, String(d.balance)])));
 
-  const submit = async () => {
+  const submit = async (print: boolean) => {
     setErrs({});
     setError(null);
+    setPrinting(print);
     const allocations = Object.entries(alloc)
       .filter(([, v]) => Number(v) > 0)
       .map(([dueId, v]) => ({ dueId, amount: Number(v) }));
@@ -812,7 +875,8 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
         notes: form.notes,
         allocations,
       });
-      navigate(`/admin/fees/receipts/${res.paymentId}?new=1`);
+      if (print) navigate(`/admin/fees/receipts/${res.paymentId}?new=1&print=1`);
+      else onRecorded(res);
     } catch (err) {
       const r = splitFieldErrors(err);
       setErrs(r.fields);
@@ -822,118 +886,169 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
 
   if (!e) return <Alert>{ledger.student.fullName} is not enrolled in a class.</Alert>;
   return (
-    <div className="space-y-6">
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div>
-          <p className="font-semibold text-brand-navy">{ledger.student.fullName}</p>
-          <p className="text-sm text-ink-muted">
-            {ledger.student.admissionNumber} · {e.className} – {e.sectionName} ·{' '}
-            {e.academicYear.name} · Balance{' '}
-            <strong className="text-ink">{money(ledger.totals.balance)}</strong>
-            {ledger.totals.overdue > 0 && (
-              <span className="text-red-700"> ({money(ledger.totals.overdue)} overdue)</span>
-            )}
-          </p>
+    <div className="space-y-3 sm:space-y-4">
+      {/* Student */}
+      <div className="rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-100/60 p-3.5 ring-1 ring-blue-100 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-brand-navy sm:h-14 sm:w-14">
+            <UserRound className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[17px] font-bold leading-tight text-brand-navy sm:text-xl">
+              {ledger.student.fullName}
+            </p>
+            <p className="mt-0.5 text-[12.5px] text-ink-muted sm:text-sm">
+              {ledger.student.admissionNumber} · {e.className} – {e.sectionName} ·{' '}
+              {e.academicYear.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onChange}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-ink shadow-sm hover:bg-gray-50 sm:text-sm"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" /> Change
+          </button>
         </div>
-        <div className="flex gap-2">
+        <div className="mt-3 flex items-center border-t border-blue-100 pt-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/70 text-brand-navy">
+              <AlarmClock className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11.5px] text-ink-muted sm:text-xs">Outstanding balance</p>
+              <p className="text-lg font-bold leading-tight text-brand-navy sm:text-xl">
+                {money(ledger.totals.balance)}
+              </p>
+              {ledger.totals.overdue > 0 && (
+                <p className="text-[11px] text-red-700">{money(ledger.totals.overdue)} overdue</p>
+              )}
+            </div>
+          </div>
+          <span className="mx-3 h-10 w-px bg-blue-100" aria-hidden="true" />
           <Link
             to={`/admin/fees/students/${ledger.student.id}`}
-            className="text-sm text-brand-navy hover:underline"
+            className="inline-flex shrink-0 items-center gap-2 px-2 text-sm font-medium text-brand-navy hover:underline"
           >
-            Full ledger
+            <BookOpen className="h-5 w-5" aria-hidden="true" /> Full ledger
           </Link>
-          <Button size="sm" variant="ghost" onClick={onChange}>
-            Change student
-          </Button>
         </div>
-      </Card>
+      </div>
 
       {open.length === 0 ? (
         <Alert tone="success">Nothing is outstanding for {e.academicYear.name}.</Alert>
       ) : (
         <>
-          <Card>
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-gray-200 p-4">
-              <h2 className="font-semibold text-brand-navy">What is being paid</h2>
-              <div className="flex items-end gap-2">
+          <SectionCard icon={Layers} title="Payment details">
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
                 <Field label="Amount received (₹)" htmlFor="cf-quick">
                   <Input
                     id="cf-quick"
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     step="0.01"
                     value={quick}
                     onChange={(ev) => setQuick(ev.target.value)}
-                    className="max-w-[150px]"
                   />
                 </Field>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={autoAllocate}
-                  disabled={!Number(quick)}
-                >
-                  Allocate oldest first
-                </Button>
               </div>
+              <button
+                type="button"
+                onClick={autoAllocate}
+                disabled={!Number(quick)}
+                className="mb-px inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-lg bg-blue-50 px-3 text-left text-[12px] font-medium leading-tight text-brand-navy ring-1 ring-blue-100 transition-colors hover:bg-blue-100 disabled:opacity-50 sm:text-sm"
+              >
+                <Sparkles className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+                <span>
+                  Allocate
+                  <br className="sm:hidden" /> oldest first
+                </span>
+              </button>
             </div>
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Fee</th>
-                  <th className="px-4 py-2 font-medium">Due</th>
-                  <th className="px-4 py-2 text-right font-medium">Outstanding</th>
-                  <th className="px-4 py-2 text-right font-medium">Paying now (₹)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {open.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-4 py-2 text-ink">{d.description}</td>
-                    <td className={`px-4 py-2 ${d.overdue ? 'text-red-700' : 'text-ink-muted'}`}>
-                      {d.dueDate ? formatDate(d.dueDate) : '—'}
-                    </td>
-                    <td className="px-4 py-2 text-right">{money(d.balance)}</td>
-                    <td className="px-4 py-2 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setAlloc((a) => ({ ...a, [d.id]: String(d.balance) }))}
-                        >
-                          Full
-                        </Button>
+
+            <div className="-mx-3.5 mt-3 border-y border-gray-100 sm:-mx-5">
+              <table data-fit className="w-full text-[12.5px] sm:text-sm">
+                <thead className="bg-surface text-left text-[9.5px] uppercase tracking-normal text-ink-muted sm:text-xs sm:tracking-wide">
+                  <tr>
+                    <th className="w-9 py-2 pl-3.5 sm:pl-5">
+                      <input
+                        type="checkbox"
+                        checked={allFull}
+                        onChange={toggleAll}
+                        aria-label="Pay all in full"
+                        className="h-4 w-4 rounded border-gray-300 accent-brand-navy"
+                      />
+                    </th>
+                    <th className="px-1 py-2 font-semibold sm:px-1.5">Fee</th>
+                    <th className="whitespace-nowrap px-1 py-2 text-center font-semibold sm:px-1.5">
+                      Due date
+                    </th>
+                    <th className="px-1 py-2 text-right font-semibold sm:px-1.5">Outstanding</th>
+                    <th className="py-2 pl-1 pr-3.5 text-right font-semibold sm:pl-1.5 sm:pr-5">
+                      Paying now (₹)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {open.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-2 pl-3.5 sm:pl-5">
+                        <input
+                          type="checkbox"
+                          checked={Number(alloc[d.id]) > 0}
+                          onChange={() => toggle(d)}
+                          aria-label={`Pay ${d.description}`}
+                          className="h-4 w-4 rounded border-gray-300 accent-brand-navy"
+                        />
+                      </td>
+                      <td className="min-w-[5.5rem] px-1 py-2 text-ink sm:px-1.5">
+                        {d.description}
+                      </td>
+                      <td
+                        className={`px-1 py-2 text-center leading-snug sm:px-1.5 ${d.overdue ? 'text-red-700' : 'text-ink'}`}
+                      >
+                        {d.dueDate ? <DueDate iso={d.dueDate} /> : '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-1 py-2 text-right sm:px-1.5">
+                        {money(d.balance)}
+                      </td>
+                      <td className="py-2 pl-1 pr-3.5 text-right sm:pl-1.5 sm:pr-5">
                         <Input
                           type="number"
+                          inputMode="decimal"
                           min={0}
                           step="0.01"
                           max={d.balance}
                           value={alloc[d.id] ?? ''}
                           onChange={(ev) => setAlloc((a) => ({ ...a, [d.id]: ev.target.value }))}
-                          className="max-w-[120px] text-right"
+                          className="ml-auto !w-[4.25rem] !px-1.5 text-right sm:!w-28 sm:!px-2"
                           aria-label={`Paying now for ${d.description}`}
                         />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-gray-200">
-                  <td className="px-4 py-3 font-semibold" colSpan={3}>
-                    Total received
-                  </td>
-                  <td className="px-4 py-3 text-right text-lg font-bold text-brand-navy">
-                    {money(total)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </Card>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2.5 ring-1 ring-green-100">
+              <CircleCheck className="h-4 w-4 text-green-600" aria-hidden="true" />
+              <span className="flex-1 font-bold text-ink">Total received</span>
+              <span className="text-lg font-bold text-brand-navy">{money(total)}</span>
+            </div>
+            {errs.amountReceived && (
+              <p className="mt-2 text-sm text-red-600">{errs.amountReceived}</p>
+            )}
+          </SectionCard>
 
-          <Card className="space-y-4 p-5">
-            {error && <Alert>{error}</Alert>}
-            <div className="grid gap-4 sm:grid-cols-3">
+          <SectionCard icon={CalendarDays} title="Payment information">
+            {error && (
+              <div className="mb-3">
+                <Alert>{error}</Alert>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
               <Field label="Payment date" htmlFor="cf-date" error={errs.paymentDate} required>
                 <Input
                   id="cf-date"
@@ -943,7 +1058,7 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
                   onChange={(ev) => setForm((f) => ({ ...f, paymentDate: ev.target.value }))}
                 />
               </Field>
-              <Field label="Mode" htmlFor="cf-mode">
+              <Field label="Mode" htmlFor="cf-mode" required>
                 <Select
                   id="cf-mode"
                   value={form.paymentMode}
@@ -959,20 +1074,24 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
                 </Select>
               </Field>
               {form.paymentMode !== 'CASH' && (
-                <Field
-                  label={
-                    form.paymentMode === 'CHEQUE' ? 'Cheque number' : 'Transaction / UTR number'
-                  }
-                  htmlFor="cf-ref"
-                  error={errs.referenceNumber}
-                  required
-                >
-                  <Input
-                    id="cf-ref"
-                    value={form.referenceNumber}
-                    onChange={(ev) => setForm((f) => ({ ...f, referenceNumber: ev.target.value }))}
-                  />
-                </Field>
+                <div className="col-span-2">
+                  <Field
+                    label={
+                      form.paymentMode === 'CHEQUE' ? 'Cheque number' : 'Transaction / UTR number'
+                    }
+                    htmlFor="cf-ref"
+                    error={errs.referenceNumber}
+                    required
+                  >
+                    <Input
+                      id="cf-ref"
+                      value={form.referenceNumber}
+                      onChange={(ev) =>
+                        setForm((f) => ({ ...f, referenceNumber: ev.target.value }))
+                      }
+                    />
+                  </Field>
+                </div>
               )}
               {form.paymentMode === 'CHEQUE' && (
                 <>
@@ -991,31 +1110,63 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
                       onChange={(ev) => setForm((f) => ({ ...f, chequeDate: ev.target.value }))}
                     />
                   </Field>
+                  <p className="col-span-2 text-xs text-ink-muted">
+                    The receipt is issued now, subject to the cheque clearing.
+                  </p>
                 </>
               )}
+              <div className="col-span-2">
+                <Field label="Notes (optional)" htmlFor="cf-notes">
+                  <Textarea
+                    id="cf-notes"
+                    rows={3}
+                    placeholder="Add a note…"
+                    value={form.notes}
+                    onChange={(ev) => setForm((f) => ({ ...f, notes: ev.target.value }))}
+                  />
+                </Field>
+              </div>
             </div>
-            <Field label="Notes" htmlFor="cf-notes">
-              <Input
-                id="cf-notes"
-                value={form.notes}
-                onChange={(ev) => setForm((f) => ({ ...f, notes: ev.target.value }))}
-              />
-            </Field>
-            {errs.amountReceived && <p className="text-sm text-red-600">{errs.amountReceived}</p>}
-            <div className="flex items-center justify-end gap-3">
-              {form.paymentMode === 'CHEQUE' && (
-                <span className="text-xs text-ink-muted">
-                  The receipt is issued now, subject to the cheque clearing.
-                </span>
-              )}
-              <Button onClick={submit} loading={record.isPending} disabled={total <= 0}>
-                Record {money(total)} & print receipt
+          </SectionCard>
+
+          {/* Actions stay in reach at the bottom of the screen. */}
+          <div className="sticky -bottom-8 z-20 -mx-4 border-t border-gray-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:rounded-2xl sm:border sm:p-4 sm:shadow-sm">
+            <div className="flex gap-2 sm:justify-end sm:gap-3 [&_button]:whitespace-nowrap">
+              <Button
+                variant="secondary"
+                onClick={() => submit(false)}
+                loading={record.isPending && !printing}
+                disabled={total <= 0 || record.isPending}
+                className="flex-auto !px-3 sm:flex-none sm:!px-4"
+              >
+                Record only
+              </Button>
+              <Button
+                onClick={() => submit(true)}
+                loading={record.isPending && printing}
+                disabled={total <= 0 || record.isPending}
+                className="flex-auto gap-1.5 !px-3 sm:flex-none sm:!px-4"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" /> Record & print receipt
               </Button>
             </div>
-          </Card>
+          </div>
         </>
       )}
     </div>
+  );
+}
+
+/** "15 Jan" on one line and the year under it on phones (one line from sm). */
+function DueDate({ iso }: { iso: string }) {
+  const [day, month, year] = formatDate(iso).split(' ');
+  return (
+    <>
+      <span className="whitespace-nowrap">
+        {day} {month}
+      </span>{' '}
+      <span className="whitespace-nowrap">{year}</span>
+    </>
   );
 }
 
@@ -1023,8 +1174,19 @@ function PaymentForm({ ledger, onChange }: { ledger: StudentLedger; onChange: ()
 
 export function ReceiptPage() {
   const { paymentId = '' } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const receipt = useReceipt(paymentId);
+  const autoPrint = params.get('print') === '1' && !!receipt.data;
+  // "Record & print receipt": open the print dialog once, then drop the flag so a reload
+  // doesn't print again.
+  useEffect(() => {
+    if (!autoPrint) return;
+    const t = window.setTimeout(() => {
+      setParams({ new: '1' }, { replace: true });
+      window.print();
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [autoPrint, setParams]);
   if (receipt.isLoading) return <PageSpinner />;
   if (receipt.isError || !receipt.data) return <Alert>{errorMessages(receipt.error)[0]}</Alert>;
   const r = receipt.data;

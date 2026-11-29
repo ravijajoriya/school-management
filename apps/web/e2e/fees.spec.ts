@@ -103,7 +103,8 @@ test.describe('Fees & receipts', () => {
     await page.getByLabel('Find student').fill('Aarav');
     await page.getByRole('button', { name: /Aarav Sharma/ }).click();
     await expect(page.getByLabel('Paying now for Tuition fee — Q1')).toHaveValue('3000');
-    await page.getByRole('button', { name: 'Record ₹3,000 & print receipt' }).click();
+    await expect(page.getByText('Total received').locator('..')).toContainText('₹3,000');
+    await page.getByRole('button', { name: 'Record & print receipt' }).click();
 
     await expect(page).toHaveURL(/\/admin\/fees\/receipts\//);
     await expect(page.getByText(/Payment recorded — receipt RCT\//)).toBeVisible();
@@ -126,5 +127,20 @@ test.describe('Fees & receipts', () => {
     await expect(page.getByRole('status')).toContainText(
       'This receipt is cancelled: Entered for the wrong student',
     );
+
+    // Collect again with "Record only": stay on the page, see the receipt number, nothing left.
+    await navTo(page, 'Collect Fees');
+    await page.getByLabel('Find student').fill('Aarav');
+    await page.getByRole('button', { name: /Aarav Sharma/ }).click();
+    const pay = page.getByRole('checkbox', { name: 'Pay Tuition fee — Q1' });
+    await pay.uncheck();
+    await expect(page.getByText('Total received').locator('..')).toContainText('₹0');
+    await page.getByLabel('Amount received (₹)').fill('3000');
+    await page.getByRole('button', { name: 'Allocate oldest first' }).click();
+    await expect(pay).toBeChecked();
+    await page.getByRole('button', { name: 'Record only' }).click();
+    await expect(page.getByText(/Payment recorded — receipt RCT\//)).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/fees\/collect\?studentId=/);
+    await expect(page.getByText(/Nothing is outstanding/)).toBeVisible();
   });
 });
