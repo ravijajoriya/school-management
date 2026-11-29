@@ -16,6 +16,7 @@ export function DocumentsPanel({
   types,
   canManage,
   canDownload = true,
+  compact = false,
 }: {
   basePath: string;
   refreshKey: string;
@@ -23,6 +24,8 @@ export function DocumentsPanel({
   types: readonly string[];
   canManage: boolean;
   canDownload?: boolean;
+  /** Narrow column: short note, type and Upload stacked. */
+  compact?: boolean;
 }) {
   const confirm = useConfirm();
   const { upload, remove } = useDocumentActions(basePath, refreshKey);
@@ -41,9 +44,14 @@ export function DocumentsPanel({
   };
 
   return (
-    <SectionCard icon={FileText} title="Documents">
-      <p className="-mt-1 text-xs text-ink-muted">
-        Private — only staff with permission can download. PDF, JPEG or PNG up to 10 MB.
+    <SectionCard icon={FileText} title="Documents" tone="violet">
+      <p
+        className="-mt-1 text-xs text-ink-muted"
+        title={compact ? 'Private — only staff with permission can download.' : undefined}
+      >
+        {compact
+          ? 'PDF, JPEG or PNG up to 10 MB.'
+          : 'Private — only staff with permission can download. PDF, JPEG or PNG up to 10 MB.'}
       </p>
       {error && (
         <div className="mt-3">
@@ -51,9 +59,9 @@ export function DocumentsPanel({
         </div>
       )}
       {canManage && (
-        <div className="mt-3 flex gap-2">
+        <div className={`mt-3 flex gap-2 ${compact ? 'flex-col' : ''}`}>
           <Select
-            className="min-w-0 flex-1 sm:max-w-xs"
+            className={`min-w-0 flex-1 ${compact ? '' : 'sm:max-w-xs'}`}
             value={type}
             onChange={(e) => setType(e.target.value)}
             aria-label="Document type"
@@ -76,7 +84,7 @@ export function DocumentsPanel({
           />
           <Button
             variant="secondary"
-            className="shrink-0"
+            className={`shrink-0 ${compact ? 'w-full' : ''}`}
             onClick={() => input.current?.click()}
             loading={upload.isPending}
           >
@@ -85,7 +93,9 @@ export function DocumentsPanel({
         </div>
       )}
       {documents.length === 0 ? (
-        <p className="mt-3 flex items-center gap-2.5 rounded-lg border border-dashed border-gray-300 px-3.5 py-3 text-sm text-ink-muted">
+        <p
+          className={`mt-3 flex items-center gap-2.5 rounded-lg border border-dashed border-gray-300 text-ink-muted ${compact ? 'px-2.5 py-2 text-xs' : 'px-3.5 py-3 text-sm'}`}
+        >
           <FileText className="h-4 w-4 shrink-0" aria-hidden="true" /> No documents uploaded.
         </p>
       ) : (
