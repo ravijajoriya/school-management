@@ -26,7 +26,6 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -34,7 +33,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Select,
 } from '@/components/ui';
@@ -44,6 +42,8 @@ import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
 import { HeroCard } from '@/components/common/HeroCard';
 import { ClassExamsCard, ExamStatTile, ExamsIllustration } from '../components/ExamListParts';
+import { GradingIllustration, ScaleCard } from '../components/GradingParts';
+import { SearchBox } from '@/components/common/ListParts';
 import { ExamHero, MarksProgressCard, PapersCard } from '../components/ExamDetailParts';
 import { MarksSheetPanel } from '../components/MarksSheetPanel';
 import {
@@ -680,64 +680,60 @@ export function ExamMarksPage() {
 
 export function GradingScalesPage() {
   const { can } = useAuth();
+  const manage = can(PERMISSIONS.EXAMS_MANAGE);
   const scales = useGradingScales();
   const [editing, setEditing] = useState<GradingScaleItem | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const list = (scales.data ?? []).filter(
+    (s) =>
+      !q || [s.name, s.academicYear?.name, s.class?.name].some((v) => v?.toLowerCase().includes(q)),
+  );
   return (
-    <div className="max-w-4xl">
-      <PageHeader
-        title="Grading scales"
+    <div className="mx-auto max-w-4xl">
+      <HeroCard
+        title="Grading Scales"
         description="Percentage bands that turn marks into grades. A scale used by a finalised exam is locked so published results never change."
-        actions={
-          can(PERMISSIONS.EXAMS_MANAGE) && (
-            <Button onClick={() => setEditing('new')}>New scale</Button>
-          )
-        }
+        illustration={<GradingIllustration />}
       />
+
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 sm:gap-3">
+        {manage && (
+          <Button onClick={() => setEditing('new')} className="shrink-0 gap-1.5 !px-3 sm:!px-4">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New scale
+          </Button>
+        )}
+        <SearchBox
+          className="ml-auto w-full min-w-0 sm:max-w-xs"
+          placeholder="Search scales"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search grading scales"
+        />
+      </div>
+
       {scales.isLoading ? (
         <PageSpinner />
       ) : !scales.data?.length ? (
-        <EmptyState
-          title="No grading scale yet"
-          description="Create one before finalising any exam — a standard 8-point scale is suggested."
-        />
+        <Card>
+          <EmptyState
+            title="No grading scale yet"
+            description="Create one before finalising any exam — a standard 8-point scale is suggested."
+          />
+        </Card>
+      ) : !list.length ? (
+        <Card>
+          <EmptyState title="No grading scale matches your search" />
+        </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {scales.data.map((s) => (
-            <Card key={s.id} className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-semibold text-brand-navy">{s.name}</h2>
-                  <p className="text-xs text-ink-muted">
-                    {[s.academicYear?.name ?? 'Any year', s.class?.name ?? 'all classes'].join(
-                      ' · ',
-                    )}{' '}
-                    {!s.isActive && '· inactive'}
-                  </p>
-                </div>
-                {s.locked ? (
-                  <Badge tone="navy">Locked</Badge>
-                ) : (
-                  can(PERMISSIONS.EXAMS_MANAGE) && (
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>
-                      Edit
-                    </Button>
-                  )
-                )}
-              </div>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {s.bands.map((b) => (
-                    <tr key={b.gradeLabel}>
-                      <td className="py-1 font-semibold">{b.gradeLabel}</td>
-                      <td className="py-1 text-ink-muted">
-                        {b.minPercentage}–{b.maxPercentage}%
-                      </td>
-                      <td className="py-1 text-ink-muted">{b.remark}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
+        <div className="space-y-3 sm:space-y-4">
+          {list.map((s, i) => (
+            <ScaleCard
+              key={s.id}
+              scale={s}
+              defaultOpen={i === 0}
+              onEdit={manage && !s.locked ? () => setEditing(s) : undefined}
+            />
           ))}
         </div>
       )}
