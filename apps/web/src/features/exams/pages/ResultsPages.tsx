@@ -1,10 +1,17 @@
-import { EXAM_TYPE_LABELS, type ResultStatus } from '@school/shared';
-import { ArrowLeft, ChartColumn, FileText, Printer, Sheet, SquareCheckBig } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChartColumn,
+  Download,
+  FileText,
+  Printer,
+  Sheet,
+  SquareCheckBig,
+} from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { Alert, Button, Card, EmptyState, PageSpinner, Select } from '@/components/ui';
+import { Alert, Button, EmptyState, PageSpinner, Select } from '@/components/ui';
 import { errorMessages } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { PapersCard } from '../components/ExamDetailParts';
+import { ReportCardView } from '../components/ReportCardView';
 import {
   ClassRankCard,
   MarksSheetCard,
@@ -14,12 +21,6 @@ import {
 } from '../components/ResultsParts';
 import { useExamination, useExamProgress, useReportCard, useSectionResults } from '../exams-api';
 import { ExportButtons } from '@/features/reports/components/ExportButtons';
-
-const RESULT_LABEL: Record<ResultStatus, string> = {
-  PASS: 'Pass',
-  FAIL: 'Fail',
-  INCOMPLETE: 'Incomplete',
-};
 
 type ResultsView = 'overview' | 'sheet' | 'subjects';
 
@@ -166,130 +167,36 @@ export function ReportCardPage() {
   if (card.isLoading) return <PageSpinner />;
   if (card.isError || !card.data) return <Alert>{errorMessages(card.error)[0]}</Alert>;
   const c = card.data;
-  const r = c.result;
+  /** The browser's print dialog saves a PDF; give the file a useful name. */
+  const print = () => {
+    const title = document.title;
+    document.title = `Report card - ${c.student.name} - ${c.exam.name} ${c.enrolment.academicYear}`;
+    window.print();
+    document.title = title;
+  };
   return (
-    <div className="max-w-3xl">
-      <div className="mb-4 flex items-center justify-between print:hidden">
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 print:hidden">
         <button
           type="button"
           onClick={() => window.history.back()}
-          className="inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+          className="mr-auto inline-flex items-center gap-1.5 text-sm text-brand-navy hover:underline"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </button>
-        <Button onClick={() => window.print()}>
+        <Button
+          variant="secondary"
+          onClick={print}
+          className="gap-1 !px-2.5 text-xs sm:gap-2 sm:!px-4 sm:text-sm"
+          title="Opens the print dialog — choose “Save as PDF”"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" /> Download PDF
+        </Button>
+        <Button onClick={print} className="gap-1 !px-2.5 text-xs sm:gap-2 sm:!px-4 sm:text-sm">
           <Printer className="h-4 w-4" aria-hidden="true" /> Print report card
         </Button>
       </div>
-      <Card className="p-8 print:border-0 print:shadow-none">
-        <div className="border-b border-gray-300 pb-4 text-center">
-          <h1 className="text-xl font-bold text-brand-navy">{c.school.name}</h1>
-          <p className="text-xs text-ink-muted">{c.school.address}</p>
-          <p className="mt-3 text-sm font-semibold uppercase tracking-wide">
-            Report card · {c.exam.name} ({EXAM_TYPE_LABELS[c.exam.examType]}) ·{' '}
-            {c.enrolment.academicYear}
-          </p>
-          {!c.exam.final && (
-            <p className="mt-1 text-xs font-semibold text-amber-700">
-              Provisional — results not yet finalised
-            </p>
-          )}
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-          <dt className="text-ink-muted">Student</dt>
-          <dd className="text-right font-medium">{c.student.name}</dd>
-          <dt className="text-ink-muted">Admission no.</dt>
-          <dd className="text-right">{c.student.admissionNumber}</dd>
-          <dt className="text-ink-muted">Class</dt>
-          <dd className="text-right">
-            {c.enrolment.className} – {c.enrolment.sectionName}
-            {c.enrolment.rollNumber ? ` · Roll ${c.enrolment.rollNumber}` : ''}
-          </dd>
-          <dt className="text-ink-muted">Date of birth</dt>
-          <dd className="text-right">{formatDate(c.student.dateOfBirth)}</dd>
-          {c.student.guardianName && (
-            <>
-              <dt className="text-ink-muted">Parent / guardian</dt>
-              <dd className="text-right">{c.student.guardianName}</dd>
-            </>
-          )}
-        </dl>
-        <table data-fit className="mt-5 w-full text-sm">
-          <thead className="border-y border-gray-300 text-left text-xs uppercase text-ink-muted">
-            <tr>
-              <th className="py-2 font-medium">Subject</th>
-              <th className="py-2 font-medium">Marks</th>
-              <th className="py-2 text-right font-medium">Total</th>
-              <th className="py-2 text-right font-medium">Grade</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {r.subjects.map((s) => (
-              <tr key={s.classSubjectId}>
-                <td className="py-2 font-medium">
-                  {s.subjectName}
-                  {s.optional && <span className="text-xs text-ink-muted"> (optional)</span>}
-                </td>
-                <td className="py-2 text-ink-muted">
-                  {s.components.map((comp, i) => (
-                    <span key={i} className={!comp.passed ? 'text-red-700' : ''}>
-                      {i > 0 && ' + '}
-                      {comp.name ? `${comp.name} ` : ''}
-                      {comp.absent ? 'AB' : (comp.obtained ?? '—')}/{comp.max}
-                    </span>
-                  ))}
-                </td>
-                <td className={`py-2 text-right ${!s.passed ? 'font-semibold text-red-700' : ''}`}>
-                  {s.obtained}/{s.max}
-                </td>
-                <td className="py-2 text-right font-semibold">{s.grade ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot className="border-t border-gray-300">
-            <tr>
-              <td className="py-2 font-semibold">Total</td>
-              <td />
-              <td className="py-2 text-right font-bold">
-                {r.obtained}/{r.max}
-              </td>
-              <td className="py-2 text-right font-bold">{r.grade ?? '—'}</td>
-            </tr>
-          </tfoot>
-        </table>
-        <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div>
-            <p className="text-xs text-ink-muted">Percentage</p>
-            <p className="font-semibold">{r.percentage}%</p>
-          </div>
-          <div>
-            <p className="text-xs text-ink-muted">Result</p>
-            <p className="font-semibold">
-              {RESULT_LABEL[r.result]}
-              {r.division ? ` · ${r.division}` : ''}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-ink-muted">Rank in section</p>
-            <p className="font-semibold">{r.rank ? `${r.rank} of ${c.sectionSize}` : '—'}</p>
-          </div>
-          <div>
-            <p className="text-xs text-ink-muted">Attendance</p>
-            <p className="font-semibold">
-              {c.attendance
-                ? `${c.attendance.present}/${c.attendance.marked} (${c.attendance.percentage}%)`
-                : '—'}
-            </p>
-          </div>
-        </div>
-        <div className="mt-12 grid grid-cols-3 gap-6 text-center text-xs text-ink-muted">
-          <span className="border-t border-gray-400 pt-1">
-            Class teacher{c.classTeacher ? `: ${c.classTeacher}` : ''}
-          </span>
-          <span className="border-t border-gray-400 pt-1">Principal</span>
-          <span className="border-t border-gray-400 pt-1">Parent / guardian</span>
-        </div>
-      </Card>
+      <ReportCardView card={c} />
     </div>
   );
 }

@@ -245,6 +245,8 @@ export function LeaveRequestsPage() {
   });
   const summary = useLeaveSummary();
   const s = summary.data;
+  // Guarded: an older API answers without the counts, and the page must still work.
+  const counts = s?.byStatus;
   const [reviewing, setReviewing] = useState<{
     item: LeaveRequestItem;
     decision: 'approve' | 'reject';
@@ -256,7 +258,7 @@ export function LeaveRequestsPage() {
       setPage(1);
     };
   const filtered = !!(debounced || leaveType || department);
-  const all = s ? Object.values(s.byStatus).reduce((a, b) => a + b, 0) : null;
+  const all = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
   const tabs: {
     value: LeaveStatus | '';
     label: string;
@@ -264,21 +266,21 @@ export function LeaveRequestsPage() {
     count: number | null;
   }[] = [
     { value: '', label: 'All Requests', count: all },
-    { value: 'PENDING', label: 'Pending', icon: Hourglass, count: s?.byStatus.PENDING ?? null },
+    { value: 'PENDING', label: 'Pending', icon: Hourglass, count: counts?.PENDING ?? null },
     {
       value: 'APPROVED',
       label: 'Approved',
       icon: CircleCheck,
-      count: s?.byStatus.APPROVED ?? null,
+      count: counts?.APPROVED ?? null,
     },
-    { value: 'REJECTED', label: 'Rejected', icon: CircleX, count: s?.byStatus.REJECTED ?? null },
-    ...(s?.byStatus.CANCELLED
+    { value: 'REJECTED', label: 'Rejected', icon: CircleX, count: counts?.REJECTED ?? null },
+    ...(counts?.CANCELLED
       ? [
           {
             value: 'CANCELLED' as const,
             label: 'Cancelled',
             icon: Ban,
-            count: s.byStatus.CANCELLED,
+            count: counts.CANCELLED,
           },
         ]
       : []),
@@ -298,22 +300,22 @@ export function LeaveRequestsPage() {
         illustration={<LeaveIllustration />}
       />
 
-      {s && (
+      {s && counts && (
         <div className="mb-3 grid grid-cols-4 gap-2 sm:mb-4 sm:gap-4">
-          <LeaveStatTile icon={Hourglass} tone="amber" value={s.byStatus.PENDING} label="Pending" />
-          <LeaveStatTile icon={Check} tone="green" value={s.byStatus.APPROVED} label="Approved" />
-          <LeaveStatTile icon={X} tone="red" value={s.byStatus.REJECTED} label="Rejected" />
+          <LeaveStatTile icon={Hourglass} tone="amber" value={counts.PENDING} label="Pending" />
+          <LeaveStatTile icon={Check} tone="green" value={counts.APPROVED} label="Approved" />
+          <LeaveStatTile icon={X} tone="red" value={counts.REJECTED} label="Rejected" />
           <LeaveStatTile
             icon={CalendarDays}
             tone="blue"
-            value={s.thisMonth}
+            value={s.thisMonth ?? 0}
             label="This Month"
             title={`Requests (not cancelled) with leave days in ${month}`}
           />
         </div>
       )}
 
-      {s && s.onLeaveToday.length > 0 && (
+      {s && s.onLeaveToday?.length > 0 && (
         <div className="mb-3 sm:mb-4">
           <Alert tone="info">
             On leave today:{' '}
@@ -383,7 +385,7 @@ export function LeaveRequestsPage() {
           aria-label="Filter by department"
         >
           <option value="">Department</option>
-          {s?.departments.map((d) => (
+          {s?.departments?.map((d) => (
             <option key={d} value={d}>
               {d}
             </option>

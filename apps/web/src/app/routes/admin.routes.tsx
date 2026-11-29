@@ -371,9 +371,12 @@ function guarded(
   path: string,
   permission: PermissionCode,
   load: () => Promise<{ Component: React.ComponentType }>,
+  /** Top-bar title when the page sits below its menu item (the item joins the breadcrumb). */
+  title?: string,
 ): RouteObject {
   return {
     path,
+    ...(title ? { handle: { title } } : {}),
     element: <RequireAuth permissions={[permission]} />,
     children: [{ index: true, lazy: load }],
   };
@@ -435,9 +438,12 @@ export const adminRoutes: RouteObject = {
         guarded('exams/:id/results', PERMISSIONS.EXAMS_READ, async () => ({
           Component: (await results()).SectionResultsPage,
         })),
-        guarded('exams/:id/report-cards/:enrolmentId', PERMISSIONS.EXAMS_READ, async () => ({
-          Component: (await results()).ReportCardPage,
-        })),
+        guarded(
+          'exams/:id/report-cards/:enrolmentId',
+          PERMISSIONS.EXAMS_READ,
+          async () => ({ Component: (await results()).ReportCardPage }),
+          'Report card',
+        ),
         guarded('timetables', PERMISSIONS.TIMETABLE_READ, async () => ({
           Component: (await timetables()).TimetablesPage,
         })),

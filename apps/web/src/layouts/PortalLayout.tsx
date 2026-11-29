@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { SchoolLogo } from '@/components/common/SchoolLogo';
 import { SITE } from '@/config/site';
 import { useAuth } from '@/features/auth/auth-context';
@@ -91,6 +91,12 @@ export function PortalLayout({
   const visible = nav.filter((item) => !item.permissions || can(...item.permissions));
   const groups = groupNav(visible);
   const current = activeItem(visible, pathname);
+  // A page deeper than its menu item (e.g. a report card) can name itself via the route's
+  // `handle.title`; the menu item then joins the breadcrumb.
+  const pageTitle = useMatches()
+    .map((m) => (m.handle as { title?: string } | undefined)?.title)
+    .filter(Boolean)
+    .pop();
   const activeSection = current?.section ?? null;
   const [openSection, setOpenSection] = useState<string | null>(activeSection);
   // When the user lands on a page in another section, open that section (adjusting state while
@@ -320,9 +326,15 @@ export function PortalLayout({
                     <span>{current.section}</span>
                   </>
                 )}
+                {pageTitle && current && (
+                  <>
+                    <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                    <span className="truncate">{current.label}</span>
+                  </>
+                )}
               </div>
               <div className="truncate font-semibold text-brand-navy">
-                {current?.label ?? title}
+                {pageTitle ?? current?.label ?? title}
               </div>
             </div>
           </div>

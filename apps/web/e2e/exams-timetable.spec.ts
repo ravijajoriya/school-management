@@ -156,7 +156,8 @@ test.describe('Exams, results & timetable', () => {
       .getByRole('row', { name: 'Aarav Sharma' })
       .getByRole('link', { name: 'Report card' })
       .click();
-    await expect(office.getByText(/Report card · Half-yearly/)).toBeVisible();
+    await expect(office.getByRole('heading', { name: 'Report card' })).toBeVisible();
+    await expect(office.getByRole('heading', { name: /^Half-yearly \(/ })).toBeVisible();
     await expect(office.getByText('First division')).toBeVisible();
     await officeContext.close();
   });
