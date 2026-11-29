@@ -61,3 +61,13 @@ export const USER_STATUS_LABEL = {
   LOCKED: 'Locked',
 } as const;
 export const USER_STATUS_TONE = { ACTIVE: 'green', INACTIVE: 'gray', LOCKED: 'red' } as const;
+
+/** Compact date range: "9 – 13 Dec 2026", "30 Nov – 1 Dec 2026", or full dates across years. */
+export function shortDateRange(start: string, end: string | null | undefined): string {
+  if (!end || end === start) return formatDate(start);
+  const [sy, sm] = start.split('-');
+  const [ey, em] = end.split('-');
+  if (sy !== ey) return `${formatDate(start)} – ${formatDate(end)}`;
+  const from = formatDate(start).replace(` ${sy}`, '');
+  return `${sm === em ? from.split(' ')[0] : from} – ${formatDate(end)}`;
+}

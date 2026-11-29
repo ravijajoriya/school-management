@@ -10,7 +10,16 @@ import {
   type ExaminationItem,
   type GradingScaleItem,
 } from '@school/shared';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  CircleCheck,
+  Hourglass,
+  Layers,
+  Plus,
+  Trash2,
+  UsersRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -32,6 +41,8 @@ import { useStructure, useYearSelection } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
+import { HeroCard } from '@/components/common/HeroCard';
+import { ClassExamsCard, ExamStatTile, ExamsIllustration } from '../components/ExamListParts';
 import { MarksSheetPanel } from '../components/MarksSheetPanel';
 import {
   useExamActions,
@@ -62,61 +73,76 @@ export function ExamsPage() {
   const { years, yearId, setYearId, year } = useYearSelection();
   const exams = useExaminations(yearId);
   const [creating, setCreating] = useState(false);
+  const list = exams.data ?? [];
   const byClass = new Map<string, ExaminationItem[]>();
-  (exams.data ?? []).forEach((e) =>
-    byClass.set(e.class.name, [...(byClass.get(e.class.name) ?? []), e]),
-  );
+  list.forEach((e) => byClass.set(e.class.name, [...(byClass.get(e.class.name) ?? []), e]));
+  const count = (...st: ExamStatus[]) => list.filter((e) => st.includes(e.status)).length;
   return (
-    <div>
-      <PageHeader
+    <div className="mx-auto max-w-5xl">
+      <HeroCard
         title="Examinations"
         description="Set up exams per class, open marks entry for teachers, approve marks and publish results."
-        actions={
-          <>
-            <YearPicker yearId={yearId} onChange={setYearId} years={years.data} />
-            {can(PERMISSIONS.EXAMS_MANAGE) && year?.status !== 'CLOSED' && (
-              <Button onClick={() => setCreating(true)}>New exam</Button>
-            )}
-          </>
-        }
+        illustration={<ExamsIllustration />}
       />
+
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 sm:gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <CalendarDays
+            className="pointer-events-none absolute left-2 top-1/2 z-10 sm:left-3 h-4 w-4 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <YearPicker
+            yearId={yearId}
+            onChange={setYearId}
+            years={years.data}
+            className="w-full !pl-7 !pr-6 sm:!pl-9"
+          />
+        </div>
+        {can(PERMISSIONS.EXAMS_MANAGE) && year?.status !== 'CLOSED' && (
+          <Button
+            onClick={() => setCreating(true)}
+            className="shrink-0 gap-1 !px-2.5 sm:ml-auto sm:gap-2 sm:!px-4"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" /> New exam
+          </Button>
+        )}
+      </div>
+
+      {list.length > 0 && (
+        <Card className="mb-3 grid grid-cols-4 gap-1.5 p-1.5 sm:mb-4 sm:gap-3 sm:p-3">
+          <ExamStatTile icon={Layers} tone="blue" value={list.length} label="Total exams" />
+          <ExamStatTile
+            icon={Hourglass}
+            tone="amber"
+            value={count('SCHEDULED', 'MARKS_ENTRY')}
+            label="In progress"
+            title="Scheduled or open for marks entry"
+          />
+          <ExamStatTile
+            icon={CircleCheck}
+            tone="green"
+            value={count('FINALIZED')}
+            label="Finalised"
+          />
+          <ExamStatTile icon={UsersRound} tone="violet" value={byClass.size} label="Classes" />
+        </Card>
+      )}
+
       {exams.isLoading ? (
         <PageSpinner />
-      ) : !exams.data?.length ? (
-        <EmptyState title="No exams for this year yet" />
+      ) : !list.length ? (
+        <Card>
+          <EmptyState title="No exams for this year yet" />
+        </Card>
       ) : (
-        <div className="space-y-4">
-          {[...byClass.entries()].map(([className, list]) => (
-            <Card key={className}>
-              <h2 className="border-b border-gray-200 px-4 py-3 font-semibold text-brand-navy">
-                {className}
-              </h2>
-              <ul className="divide-y divide-gray-100">
-                {list.map((e) => (
-                  <li key={e.id}>
-                    <Link
-                      to={`/admin/exams/${e.id}`}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface"
-                    >
-                      <div>
-                        <p className="font-medium text-ink">{e.name}</p>
-                        <p className="text-xs text-ink-muted">
-                          {EXAM_TYPE_LABELS[e.examType]} · {dates(e)} · {e.subjects.length} paper(s)
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-ink-muted">
-                        {e.status === 'MARKS_ENTRY' && (
-                          <span>
-                            {e.progress.approved}/{e.progress.expected} marks approved
-                          </span>
-                        )}
-                        <Badge tone={EXAM_TONE[e.status]}>{EXAM_STATUS_LABELS[e.status]}</Badge>
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+        <div className="space-y-3 sm:space-y-4">
+          {[...byClass.entries()].map(([className, items], i) => (
+            <ClassExamsCard
+              key={`${yearId}-${className}`}
+              className={className}
+              exams={items}
+              defaultOpen={i < 2}
+            />
           ))}
         </div>
       )}
