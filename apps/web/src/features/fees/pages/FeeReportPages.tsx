@@ -64,6 +64,7 @@ import { CancelPaymentModal } from './FeeLedgerPages';
 import { DateBox, PaymentCard } from '../components/PaymentParts';
 import { IconSelect, SearchBox, type RowMenuItem } from '@/components/common/ListParts';
 import { usePagination } from '@/lib/use-pagination';
+import { useRowPages } from '@/lib/use-row-pages';
 import { usePrompt } from '@/lib/dialogs';
 
 const money = (n: number) => formatRupees(n);
@@ -385,6 +386,7 @@ function DuesReportView() {
     overdueOnly,
   });
   const r = report.data;
+  const pages = useRowPages(r?.rows.length ?? 0);
   return (
     <>
       <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 print:hidden">
@@ -393,12 +395,16 @@ function DuesReportView() {
           onChange={(id) => {
             setYearId(id);
             setSectionId('');
+            pages.setPage(1);
           }}
           years={years.data}
         />
         <Select
           value={sectionId}
-          onChange={(e) => setSectionId(e.target.value)}
+          onChange={(e) => {
+            setSectionId(e.target.value);
+            pages.setPage(1);
+          }}
           aria-label="Class & section"
           className="max-w-[200px]"
         >
@@ -412,7 +418,10 @@ function DuesReportView() {
         <Checkbox
           label="Only students with overdue fees"
           checked={overdueOnly}
-          onChange={(e) => setOverdueOnly(e.target.checked)}
+          onChange={(e) => {
+            setOverdueOnly(e.target.checked);
+            pages.setPage(1);
+          }}
         />
       </Card>
       {report.isLoading ? (
@@ -457,8 +466,12 @@ function DuesReportView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {r.rows.map((row) => (
-                    <tr key={row.enrolmentId}>
+                  {r.rows.map((row, i) => (
+                    // Rows on other pages stay in the page for printing, hidden on screen.
+                    <tr
+                      key={row.enrolmentId}
+                      className={pages.onPage(i) ? '' : 'hidden print:table-row'}
+                    >
                       <td className="px-4 py-2">
                         <Link
                           to={`/admin/fees/students/${row.studentId}`}
@@ -494,10 +507,27 @@ function DuesReportView() {
                 </tbody>
               </table>
             )}
+            {r.rows.length > 0 && <ReportPagination pages={pages} />}
           </Card>
         </>
       )}
     </>
+  );
+}
+
+/** Pagination under a report table (not printed: the print shows every row). */
+function ReportPagination({ pages }: { pages: ReturnType<typeof useRowPages> }) {
+  return (
+    <div className="print:hidden">
+      <Pagination
+        page={pages.page}
+        totalPages={pages.totalPages}
+        total={pages.total}
+        onChange={pages.setPage}
+        pageSize={pages.pageSize}
+        onPageSizeChange={pages.setPageSize}
+      />
+    </div>
   );
 }
 
@@ -615,9 +645,16 @@ function ConcessionsView() {
   const [type, setType] = useState('');
   const report = useConcessionReport(from, to, type || undefined);
   const r = report.data;
+  const pages = useRowPages(r?.rows.length ?? 0);
+  const reset =
+    <T,>(fn: (v: T) => void) =>
+    (v: T) => {
+      fn(v);
+      pages.setPage(1);
+    };
   return (
     <>
-      <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
+      <DateRange from={from} to={to} setFrom={reset(setFrom)} setTo={reset(setTo)} />
       {report.isLoading ? (
         <PageSpinner />
       ) : !r ? null : (
@@ -631,7 +668,7 @@ function ConcessionsView() {
             <div className="border-b border-gray-200 p-4 print:hidden">
               <Select
                 value={type}
-                onChange={(e) => setType(e.target.value)}
+                onChange={(e) => reset(setType)(e.target.value)}
                 aria-label="Type"
                 className="max-w-[200px]"
               >
@@ -658,8 +695,8 @@ function ConcessionsView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {r.rows.map((row) => (
-                    <tr key={row.id}>
+                  {r.rows.map((row, i) => (
+                    <tr key={row.id} className={pages.onPage(i) ? '' : 'hidden print:table-row'}>
                       <td className="px-4 py-2 text-ink-muted">{formatDate(row.effectiveDate)}</td>
                       <td className="px-4 py-2">
                         <Link
@@ -687,6 +724,7 @@ function ConcessionsView() {
                 </tbody>
               </table>
             )}
+            {r.rows.length > 0 && <ReportPagination pages={pages} />}
           </Card>
         </>
       )}
