@@ -22,6 +22,7 @@ import {
   ArrowDownWideNarrow,
   CalendarDays,
   ChartColumn,
+  Clock,
   Coins,
   Layers,
   Tag,
@@ -686,13 +687,121 @@ function DateRange({
   setTo: (v: string) => void;
 }) {
   return (
-    <Card className="mb-4 flex flex-wrap items-end gap-3 p-4 print:hidden">
-      <Field label="From" htmlFor="rep-from">
-        <Input id="rep-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-      </Field>
-      <Field label="To" htmlFor="rep-to">
-        <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      </Field>
+    <Card className="mb-3 flex items-end gap-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+      <CalendarDays className="mb-3 h-6 w-6 shrink-0 text-brand-navy" aria-hidden="true" />
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:max-w-md">
+        <Field label="From" htmlFor="rep-from">
+          <Input
+            id="rep-from"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </Field>
+        <Field label="To" htmlFor="rep-to">
+          <Input
+            id="rep-to"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </Field>
+      </div>
+    </Card>
+  );
+}
+
+/** Stack of coins with a sparkle (Collection summary). */
+function CoinsIllustration() {
+  return (
+    <svg viewBox="0 0 120 90" aria-hidden="true" className="h-full w-full">
+      <ellipse cx="54" cy="52" rx="50" ry="34" fill="#dbeafe" opacity="0.8" />
+      {[
+        [30, 62],
+        [30, 54],
+        [56, 66],
+        [56, 58],
+        [56, 50],
+        [56, 42],
+        [56, 34],
+      ].map(([x, y], i) => (
+        <g key={i}>
+          <rect
+            x={x - 14}
+            y={y}
+            width="28"
+            height="8"
+            rx="4"
+            fill="#bfdbfe"
+            stroke="#1e3a8a"
+            strokeWidth="2.2"
+          />
+          <ellipse cx={x} cy={y} rx="14" ry="4" fill="#eff6ff" stroke="#1e3a8a" strokeWidth="2.2" />
+        </g>
+      ))}
+      <path
+        d="M78 14l3 8M90 20l-6 5M94 33h-8"
+        stroke="#2563eb"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Collapsible card with a tinted header: label (count) and amount rows. */
+function BreakdownCard({
+  icon: Icon,
+  title,
+  rows,
+  empty,
+}: {
+  icon: typeof Layers;
+  title: string;
+  rows: { key: string; label: string; count?: number; total: number }[];
+  empty: string;
+}) {
+  const [open, setOpen] = useState(true);
+  const id = `breakdown-${title.replace(/\W+/g, '-').toLowerCase()}`;
+  return (
+    <Card className="overflow-hidden">
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={id}
+          className="flex w-full items-center gap-3 bg-blue-50/60 px-3.5 py-2.5 text-left sm:px-4 print:bg-transparent"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-sm">
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <span className="flex-1 text-[15px] font-bold text-brand-navy sm:text-base">{title}</span>
+          <ChevronDown
+            className={`h-5 w-5 text-ink transition-transform duration-200 print:hidden ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </h3>
+      <div id={id} className={open ? '' : 'hidden print:block'}>
+        {rows.length ? (
+          <ul className="divide-y divide-gray-100 px-3.5 sm:px-4">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-ink">
+                  {r.label}
+                  {r.count !== undefined && <span className="text-ink-muted"> ({r.count})</span>}
+                </span>
+                <span className="font-semibold text-brand-navy">{money(r.total)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-3.5 py-3 text-sm text-ink-muted sm:px-4">{empty}</p>
+        )}
+      </div>
     </Card>
   );
 }
@@ -708,71 +817,87 @@ function CollectionView() {
       {report.isLoading ? (
         <PageSpinner />
       ) : !r ? null : (
-        <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Collected" value={money(r.total)} tone="green" />
-            <Tile label="Receipts" value={String(r.receipts)} />
-            <Tile
-              label="Cheques awaiting clearance"
-              value={`${money(r.chequesPending.total)} (${r.chequesPending.count})`}
+        <div className="space-y-3 sm:space-y-4">
+          <Card className="p-3 sm:p-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="h-16 w-20 shrink-0 sm:h-20 sm:w-28 print:hidden">
+                <CoinsIllustration />
+              </div>
+              <span className="h-14 w-px shrink-0 bg-gray-200 print:hidden" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-ink sm:text-sm">Total collected</p>
+                <p className="truncate text-2xl font-bold leading-tight text-green-700 sm:text-3xl">
+                  {money(r.total)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 ring-1 ring-blue-100">
+                <ReceiptText className="h-6 w-6 text-brand-navy" aria-hidden="true" />
+                <div>
+                  <p className="text-[11.5px] text-ink sm:text-xs">Receipts</p>
+                  <p className="text-lg font-bold leading-tight text-brand-navy">{r.receipts}</p>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+              <div className="flex min-w-0 items-center gap-2 rounded-xl bg-amber-50 p-2.5 sm:gap-2.5 sm:p-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-amber-600 sm:h-9 sm:w-9">
+                  <Clock className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11.5px] leading-tight text-ink sm:text-xs">
+                    Cheques awaiting clearance
+                  </p>
+                  <p className="mt-0.5 text-[15px] font-bold text-brand-navy sm:text-lg">
+                    {money(r.chequesPending.total)} ({r.chequesPending.count})
+                  </p>
+                </div>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 rounded-xl bg-violet-50 p-2.5 sm:gap-2.5 sm:p-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-violet-600 sm:h-9 sm:w-9">
+                  <RotateCcw className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11.5px] leading-tight text-ink sm:text-xs">
+                    Voided / reversed
+                  </p>
+                  <p className="mt-0.5 text-[15px] font-bold text-brand-navy sm:text-lg">
+                    {money(r.cancelled.total)} ({r.cancelled.count})
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Card>
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+            <BreakdownCard
+              icon={CreditCard}
+              title="By payment mode"
+              empty="Nothing collected."
+              rows={r.byMode.map((m) => ({
+                key: m.paymentMode,
+                label: PAYMENT_MODE_LABELS[m.paymentMode],
+                count: m.count,
+                total: m.total,
+              }))}
             />
-            <Tile
-              label="Voided / reversed"
-              value={`${money(r.cancelled.total)} (${r.cancelled.count})`}
+            <BreakdownCard
+              icon={Layers}
+              title="By fee head"
+              empty="Nothing collected."
+              rows={r.byFeeHead.map((h) => ({ key: h.feeHead, label: h.feeHead, total: h.total }))}
+            />
+            <BreakdownCard
+              icon={CalendarDays}
+              title="By day"
+              empty="Nothing collected."
+              rows={r.byDay.map((d) => ({
+                key: d.date,
+                label: formatDate(d.date),
+                count: d.count,
+                total: d.total,
+              }))}
             />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By payment mode</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byMode.map((m) => (
-                    <tr key={m.paymentMode}>
-                      <td className="py-1.5">
-                        {PAYMENT_MODE_LABELS[m.paymentMode]}{' '}
-                        <span className="text-ink-muted">({m.count})</span>
-                      </td>
-                      <td className="py-1.5 text-right font-medium">{money(m.total)}</td>
-                    </tr>
-                  ))}
-                  {!r.byMode.length && (
-                    <tr>
-                      <td className="py-2 text-ink-muted">Nothing collected.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </Card>
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By fee head</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byFeeHead.map((h) => (
-                    <tr key={h.feeHead}>
-                      <td className="py-1.5">{h.feeHead}</td>
-                      <td className="py-1.5 text-right font-medium">{money(h.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By day</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byDay.map((d) => (
-                    <tr key={d.date}>
-                      <td className="py-1.5">
-                        {formatDate(d.date)} <span className="text-ink-muted">({d.count})</span>
-                      </td>
-                      <td className="py-1.5 text-right font-medium">{money(d.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-          </div>
-        </>
+        </div>
       )}
     </>
   );
