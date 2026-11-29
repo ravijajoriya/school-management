@@ -360,7 +360,7 @@ export function Modal({
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Optional icon tile in the header. */
   icon?: LucideIcon;
-  tone?: 'navy' | 'danger' | 'success' | 'gold';
+  tone?: 'navy' | 'danger' | 'success' | 'gold' | 'blue';
   /** Short line under the title. */
   description?: string;
 }) {
@@ -397,6 +397,7 @@ export function Modal({
     danger: 'bg-red-100 text-red-600',
     success: 'bg-green-100 text-green-700',
     gold: 'bg-brand-gold-light text-brand-gold-dark',
+    blue: 'bg-blue-50 text-blue-600 ring-1 ring-blue-100',
   };
   // Rendered on <body>: a transformed ancestor (the page fade-in) would otherwise become the
   // containing block for `position: fixed`, clipping the dialog to the page content.

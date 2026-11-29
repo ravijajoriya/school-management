@@ -246,6 +246,13 @@ export const useStaffRoleOptions = () =>
     queryFn: async () => (await apiClient.get<StaffRoleOption[]>('/employees/role-options')).data,
   });
 
+/** Departments already used on staff records (staff form dropdown). */
+export const useStaffDepartments = () =>
+  useQuery({
+    queryKey: ['employees', 'departments'],
+    queryFn: async () => (await apiClient.get<string[]>('/employees/departments')).data,
+  });
+
 export function useEmployeeOptions() {
   return useQuery({
     queryKey: ['employees', 'options'],
