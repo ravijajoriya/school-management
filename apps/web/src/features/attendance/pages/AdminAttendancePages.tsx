@@ -84,25 +84,49 @@ export function MarkAttendancePage() {
   const today = todayIso();
   const max = year && year.endDate < today ? year.endDate : today;
   return (
-    <div className="max-w-5xl">
-      <PageHeader
-        title="Mark & correct attendance"
-        description="Class teachers mark their own class each day. Here the office can mark any class, or correct a past day with a reason."
-      />
-      <Card className="mb-6 flex flex-wrap items-end gap-4 p-4">
-        <Field label="Academic year" htmlFor="att-year">
-          <YearPicker
-            id="att-year"
-            yearId={yearId}
-            onChange={(id) => {
-              setYearId(id);
-              setSectionId('');
-            }}
-            years={years.data}
-          />
-        </Field>
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+            <CalendarDays className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+              Mark &amp; Correct Attendance
+            </h1>
+            <span
+              className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Class teachers mark their own class each day. Here the office can mark any class, or
+          correct a past day with a reason.
+        </p>
+      </div>
+      <Card className="mb-3 grid grid-cols-2 gap-3 p-3 sm:mb-4 sm:grid-cols-3 sm:p-4">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="Academic year" htmlFor="att-year">
+            <YearPicker
+              id="att-year"
+              yearId={yearId}
+              onChange={(id) => {
+                setYearId(id);
+                setSectionId('');
+              }}
+              years={years.data}
+              className="w-full"
+            />
+          </Field>
+        </div>
         <Field label="Class & section" htmlFor="att-section">
-          <SectionSelect yearId={yearId} value={sectionId} onChange={setSectionId} />
+          <SectionSelect
+            yearId={yearId}
+            value={sectionId}
+            onChange={setSectionId}
+            className="w-full"
+          />
         </Field>
         <Field label="Date" htmlFor="att-date">
           <Input
@@ -116,10 +140,12 @@ export function MarkAttendancePage() {
         </Field>
       </Card>
       {!sectionId ? (
-        <EmptyState
-          title="Choose a class and a date"
-          description="The sheet for that day appears here."
-        />
+        <Card>
+          <EmptyState
+            title="Choose a class and a date"
+            description="The sheet for that day appears here."
+          />
+        </Card>
       ) : (
         <AttendanceSheetPanel sectionId={sectionId} date={date} />
       )}

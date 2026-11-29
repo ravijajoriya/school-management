@@ -104,7 +104,8 @@ test.describe('Attendance & leave', () => {
     await expect(page.getByRole('link', { name: 'All my classes' })).toHaveCount(0);
     const bhavya = page.getByRole('row', { name: 'Bhavya Sharma' });
     await bhavya.getByRole('radio', { name: 'Absent' }).check({ force: true });
-    await bhavya.getByLabel('Remarks for Bhavya Sharma').fill('Fever');
+    await bhavya.getByRole('button', { name: 'Show remarks for Bhavya Sharma' }).click();
+    await page.getByLabel('Remarks for Bhavya Sharma', { exact: true }).fill('Fever');
     await page.getByRole('button', { name: 'Submit attendance' }).click();
     await expect(page.getByText(/^2 marked/)).toBeVisible();
     await expect(page.getByText('Marked 2/2')).toBeVisible();
