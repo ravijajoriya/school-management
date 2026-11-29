@@ -20,6 +20,13 @@ import {
 import {
   Activity,
   ArrowDownWideNarrow,
+  CalendarDays,
+  ChartColumn,
+  Coins,
+  Layers,
+  Tag,
+  TriangleAlert,
+  UsersRound,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -31,7 +38,7 @@ import {
   RotateCcw,
   UserRound,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   Alert,
@@ -42,7 +49,6 @@ import {
   EmptyState,
   Field,
   Input,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -324,32 +330,54 @@ type Tab = 'dues' | 'collection' | 'concessions';
 
 export function FeeReportsPage() {
   const [tab, setTab] = useState<Tab>('dues');
-  const tabs: [Tab, string][] = [
-    ['dues', 'Outstanding dues'],
-    ['collection', 'Collection'],
-    ['concessions', 'Concessions & fines'],
+  const tabs: [Tab, string, typeof Layers][] = [
+    ['dues', 'Outstanding dues', Layers],
+    ['collection', 'Collection', IndianRupee],
+    ['concessions', 'Concessions & fines', Tag],
   ];
   return (
-    <div>
-      <PageHeader
-        title="Fee reports"
-        description="Who owes what, what was collected (by day, mode and fee head), and concessions given."
-        actions={
-          <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12 print:hidden">
+            <ChartColumn className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+              Fee Reports
+            </h1>
+            <span
+              className="mt-1 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => window.print()}
+            className="shrink-0 print:hidden"
+          >
             <Printer className="h-4 w-4" aria-hidden="true" /> Print
           </Button>
-        }
-      />
-      <div role="tablist" className="mb-4 flex gap-2 print:hidden">
-        {tabs.map(([key, label]) => (
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Who owes what, what was collected (by day, mode and fee head), and concessions given.
+        </p>
+      </div>
+      <div role="tablist" className="mb-3 grid grid-cols-3 gap-2 sm:mb-4 sm:flex print:hidden">
+        {tabs.map(([key, label, Icon]) => (
           <button
             key={key}
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === key ? 'bg-brand-navy text-white' : 'bg-white text-ink hover:bg-surface'}`}
+            className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12.5px] font-semibold leading-tight shadow-sm ring-1 transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+              tab === key
+                ? 'bg-brand-navy text-white ring-brand-navy'
+                : 'bg-white text-ink ring-gray-200 hover:bg-gray-50'
+            }`}
           >
-            {label}
+            <Icon className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -387,34 +415,43 @@ function DuesReportView() {
   });
   const r = report.data;
   const pages = useRowPages(r?.rows.length ?? 0);
+  // Class, parent phone and overdue: desktop and print only (phones show the design's four columns).
+  const wide = 'hidden lg:table-cell print:table-cell';
   return (
     <>
-      <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 print:hidden">
-        <YearPicker
-          yearId={yearId}
-          onChange={(id) => {
-            setYearId(id);
-            setSectionId('');
-            pages.setPage(1);
-          }}
-          years={years.data}
-        />
-        <Select
-          value={sectionId}
-          onChange={(e) => {
-            setSectionId(e.target.value);
-            pages.setPage(1);
-          }}
-          aria-label="Class & section"
-          className="max-w-[200px]"
-        >
-          <option value="">All classes</option>
-          {sections.options.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </Select>
+      <Card className="mb-3 space-y-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+        <div className="grid gap-2.5 sm:max-w-xl sm:grid-cols-2">
+          <SelectBox icon={CalendarDays} label="Academic year">
+            <YearPicker
+              yearId={yearId}
+              onChange={(id) => {
+                setYearId(id);
+                setSectionId('');
+                pages.setPage(1);
+              }}
+              years={years.data}
+              className={boxSelect}
+            />
+          </SelectBox>
+          <SelectBox icon={UsersRound} label="Class">
+            <Select
+              value={sectionId}
+              onChange={(e) => {
+                setSectionId(e.target.value);
+                pages.setPage(1);
+              }}
+              aria-label="Class & section"
+              className={boxSelect}
+            >
+              <option value="">All classes</option>
+              {sections.options.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.label}
+                </option>
+              ))}
+            </Select>
+          </SelectBox>
+        </div>
         <Checkbox
           label="Only students with overdue fees"
           checked={overdueOnly}
@@ -428,22 +465,37 @@ function DuesReportView() {
         <PageSpinner />
       ) : !r ? null : (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Tile label="Billed" value={money(r.totals.billed)} />
-            <Tile label="Concessions" value={money(r.totals.reductions)} />
-            <Tile label="Collected" value={money(r.totals.paid)} tone="green" />
-            <Tile
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:mb-4 sm:gap-3 lg:grid-cols-5">
+            <ReportTile icon={Coins} tone="blue" label="Billed" value={money(r.totals.billed)} />
+            <ReportTile
+              icon={Tag}
+              tone="amber"
+              label="Concessions"
+              value={money(r.totals.reductions)}
+            />
+            <ReportTile
+              icon={CircleCheck}
+              tone="green"
+              label="Collected"
+              value={money(r.totals.paid)}
+              valueClass="text-green-700"
+            />
+            <ReportTile
+              icon={Layers}
+              tone="rose"
               label="Outstanding"
               value={money(r.totals.balance)}
-              tone={r.totals.balance > 0 ? 'red' : undefined}
+              valueClass={r.totals.balance > 0 ? 'text-red-700' : undefined}
             />
-            <Tile
+            <ReportTile
+              icon={TriangleAlert}
+              tone="red"
               label="Overdue"
               value={money(r.totals.overdue)}
-              tone={r.totals.overdue > 0 ? 'red' : undefined}
+              valueClass={r.totals.overdue > 0 ? 'text-red-700' : undefined}
             />
           </div>
-          <Card className="overflow-x-auto">
+          <Card className="overflow-hidden">
             {r.rows.length === 0 ? (
               <EmptyState
                 title={
@@ -453,16 +505,18 @@ function DuesReportView() {
                 }
               />
             ) : (
-              <table className="min-w-full text-sm">
-                <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
+              <table data-fit className="w-full text-[12.5px] sm:text-sm">
+                <thead className="bg-surface text-left text-[10.5px] uppercase text-ink-muted sm:text-xs sm:tracking-wide">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Student</th>
-                    <th className="px-4 py-3 font-medium">Class</th>
-                    <th className="px-4 py-3 font-medium">Parent phone</th>
-                    <th className="px-4 py-3 text-right font-medium">Billed</th>
-                    <th className="px-4 py-3 text-right font-medium">Paid</th>
-                    <th className="px-4 py-3 text-right font-medium">Outstanding</th>
-                    <th className="px-4 py-3 text-right font-medium">Overdue</th>
+                    <th className="py-3 pl-3 pr-2 font-semibold sm:pl-4">Student</th>
+                    <th className={`px-2 py-3 font-semibold ${wide}`}>Class</th>
+                    <th className={`px-2 py-3 font-semibold ${wide}`}>Parent phone</th>
+                    <th className="px-1.5 py-3 text-right font-semibold sm:px-2">Billed</th>
+                    <th className="px-1.5 py-3 text-right font-semibold sm:px-2">Paid</th>
+                    <th className="py-3 pl-1.5 pr-3 text-right font-semibold sm:px-2">
+                      Outstanding
+                    </th>
+                    <th className={`py-3 pl-2 pr-4 text-right font-semibold ${wide}`}>Overdue</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -472,20 +526,29 @@ function DuesReportView() {
                       key={row.enrolmentId}
                       className={pages.onPage(i) ? '' : 'hidden print:table-row'}
                     >
-                      <td className="px-4 py-2">
-                        <Link
-                          to={`/admin/fees/students/${row.studentId}`}
-                          className="font-medium text-brand-navy hover:underline"
-                        >
-                          {row.fullName}
-                        </Link>
-                        <div className="text-xs text-ink-muted">{row.admissionNumber}</div>
+                      <td className="py-2.5 pl-3 pr-2 sm:pl-4">
+                        <span className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 sm:h-9 sm:w-9 print:hidden">
+                            <UserRound className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <Link
+                              to={`/admin/fees/students/${row.studentId}`}
+                              className="block font-semibold leading-snug text-ink hover:text-brand-navy hover:underline"
+                            >
+                              {row.fullName}
+                            </Link>
+                            <span className="block text-[11.5px] text-ink-muted sm:text-xs">
+                              {row.admissionNumber}
+                            </span>
+                          </span>
+                        </span>
                       </td>
-                      <td className="px-4 py-2 text-ink-muted">
+                      <td className={`px-2 py-2.5 text-ink-muted ${wide}`}>
                         {row.className} – {row.sectionName}
                         {row.rollNumber ? ` · ${row.rollNumber}` : ''}
                       </td>
-                      <td className="px-4 py-2 text-ink-muted">
+                      <td className={`px-2 py-2.5 text-ink-muted ${wide}`}>
                         {row.primaryPhone ? (
                           <a href={`tel:${row.primaryPhone}`} className="hover:underline">
                             {row.primaryPhone}
@@ -494,11 +557,25 @@ function DuesReportView() {
                           '—'
                         )}
                       </td>
-                      <td className="px-4 py-2 text-right">{money(row.billed)}</td>
-                      <td className="px-4 py-2 text-right">{money(row.paid)}</td>
-                      <td className="px-4 py-2 text-right font-semibold">{money(row.balance)}</td>
+                      <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-2">
+                        {money(row.billed)}
+                      </td>
+                      <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-2">
+                        {money(row.paid)}
+                      </td>
+                      <td className="py-2.5 pl-1.5 pr-3 text-right sm:px-2">
+                        <span
+                          className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 font-bold ${
+                            row.balance > 0
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-green-100 text-green-700'
+                          }`}
+                        >
+                          {money(row.balance)}
+                        </span>
+                      </td>
                       <td
-                        className={`px-4 py-2 text-right ${row.overdue > 0 ? 'font-semibold text-red-700' : 'text-ink-muted'}`}
+                        className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right ${wide} ${row.overdue > 0 ? 'font-semibold text-red-700' : 'text-ink-muted'}`}
                       >
                         {money(row.overdue)}
                       </td>
@@ -512,6 +589,72 @@ function DuesReportView() {
         </>
       )}
     </>
+  );
+}
+
+/** Borderless select inside a SelectBox. */
+const boxSelect =
+  'w-full !border-0 !bg-transparent !py-0 !pl-0 !pr-6 !shadow-none !ring-0 focus:!ring-0';
+
+/** A select with an icon and a small label inside the box (Academic year, Class). */
+function SelectBox({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof Layers;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 focus-within:border-brand-navy focus-within:ring-2 focus-within:ring-brand-gold/40">
+      <Icon className="h-[18px] w-[18px] shrink-0 text-ink" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <span className="block text-[11px] leading-tight text-ink-muted">{label}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const TILE_TONES = {
+  blue: ['bg-blue-50', 'text-blue-600'],
+  amber: ['bg-amber-50', 'text-amber-600'],
+  green: ['bg-green-50', 'text-green-600'],
+  rose: ['bg-rose-50', 'text-rose-600'],
+  red: ['bg-red-50', 'text-red-600'],
+} as const;
+
+function ReportTile({
+  icon: Icon,
+  tone,
+  label,
+  value,
+  valueClass = 'text-brand-navy',
+}: {
+  icon: typeof Layers;
+  tone: keyof typeof TILE_TONES;
+  label: string;
+  value: string;
+  valueClass?: string;
+}) {
+  const [bg, fg] = TILE_TONES[tone];
+  return (
+    <div
+      className={`flex min-w-0 items-center gap-2.5 rounded-xl p-2.5 ring-1 ring-white sm:gap-3 sm:p-3.5 ${bg}`}
+    >
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/70 sm:h-11 sm:w-11 ${fg}`}
+      >
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[12px] text-ink sm:text-sm">{label}</p>
+        <p className={`truncate text-[17px] font-bold leading-tight sm:text-xl ${valueClass}`}>
+          {value}
+        </p>
+      </div>
+    </div>
   );
 }
 
