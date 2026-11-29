@@ -381,6 +381,18 @@ describe('Admin panel: vehicle crew, service history, student and staff lists (e
     expect(onLeave.items.map((e: { firstName: string }) => e.firstName)).toEqual(['Zoya']);
   });
 
+  it('lists the departments in use for the staff form, A–Z and without repeats', async () => {
+    await employee('Amit', 'TGT', { department: 'Science' });
+    await employee('Bina', 'Clerk', { department: 'Office' });
+    await employee('Chirag', 'PGT', { department: 'Science' });
+    await employee('Dev', 'Peon');
+    expect((await api('get', '/employees/departments').expect(200)).body).toEqual([
+      'Office',
+      'Science',
+    ]);
+    await api('get', '/employees/departments', teacher).expect(403);
+  });
+
   it('filters staff by role, offering every role that has a user', async () => {
     const amit = await employee('Amit', 'TGT', { email: 'amit@test.local' });
     await employee('Bina', 'TGT');

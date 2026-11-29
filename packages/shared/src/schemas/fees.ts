@@ -316,6 +316,15 @@ export const chequeStatusSchema = z.object({
 });
 export type ChequeStatusInput = z.input<typeof chequeStatusSchema>;
 
+export const PAYMENT_SORTS = ['newest', 'oldest', 'amount_desc', 'amount_asc'] as const;
+export type PaymentSort = (typeof PAYMENT_SORTS)[number];
+export const PAYMENT_SORT_LABELS: Record<PaymentSort, string> = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  amount_desc: 'Highest amount',
+  amount_asc: 'Lowest amount',
+};
+
 export const listPaymentsQuerySchema = paginationQuerySchema.extend({
   from: isoDate.optional(),
   to: isoDate.optional(),
@@ -323,6 +332,8 @@ export const listPaymentsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(PAYMENT_STATUSES).optional(),
   chequeStatus: z.enum(CHEQUE_STATUSES).optional(),
   search: z.string().trim().max(100).optional(),
+  /** Default newest first. */
+  sort: z.enum(PAYMENT_SORTS).optional(),
 });
 export type ListPaymentsQuery = z.infer<typeof listPaymentsQuerySchema>;
 

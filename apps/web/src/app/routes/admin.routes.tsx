@@ -371,9 +371,14 @@ function guarded(
   path: string,
   permission: PermissionCode,
   load: () => Promise<{ Component: React.ComponentType }>,
+  /** Top-bar title when the page sits below its menu item (the item joins the breadcrumb). */
+  title?: string,
+  /** Breadcrumb section for pages that no menu item covers. */
+  crumb?: string,
 ): RouteObject {
   return {
     path,
+    ...(title ? { handle: { title, crumb } } : {}),
     element: <RequireAuth permissions={[permission]} />,
     children: [{ index: true, lazy: load }],
   };
@@ -435,9 +440,12 @@ export const adminRoutes: RouteObject = {
         guarded('exams/:id/results', PERMISSIONS.EXAMS_READ, async () => ({
           Component: (await results()).SectionResultsPage,
         })),
-        guarded('exams/:id/report-cards/:enrolmentId', PERMISSIONS.EXAMS_READ, async () => ({
-          Component: (await results()).ReportCardPage,
-        })),
+        guarded(
+          'exams/:id/report-cards/:enrolmentId',
+          PERMISSIONS.EXAMS_READ,
+          async () => ({ Component: (await results()).ReportCardPage }),
+          'Report card',
+        ),
         guarded('timetables', PERMISSIONS.TIMETABLE_READ, async () => ({
           Component: (await timetables()).TimetablesPage,
         })),
@@ -450,9 +458,13 @@ export const adminRoutes: RouteObject = {
         guarded('fees/collect', PERMISSIONS.FEES_COLLECT, async () => ({
           Component: (await feeLedger()).CollectFeesPage,
         })),
-        guarded('fees/students/:studentId', PERMISSIONS.FEES_READ, async () => ({
-          Component: (await feeLedger()).StudentFeesPage,
-        })),
+        guarded(
+          'fees/students/:studentId',
+          PERMISSIONS.FEES_READ,
+          async () => ({ Component: (await feeLedger()).StudentFeesPage }),
+          'Fees',
+          'Students',
+        ),
         guarded('fees/receipts/:paymentId', PERMISSIONS.FEES_READ, async () => ({
           Component: (await feeLedger()).ReceiptPage,
         })),

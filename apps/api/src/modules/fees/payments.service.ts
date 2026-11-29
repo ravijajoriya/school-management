@@ -259,7 +259,14 @@ export class PaymentsService {
       this.prisma.payment.findMany({
         where,
         include: paymentInclude,
-        orderBy: [{ paymentDate: 'desc' }, { createdAt: 'desc' }],
+        orderBy:
+          query.sort === 'oldest'
+            ? [{ paymentDate: 'asc' }, { createdAt: 'asc' }]
+            : query.sort === 'amount_desc'
+              ? [{ amountReceived: 'desc' }, { paymentDate: 'desc' }]
+              : query.sort === 'amount_asc'
+                ? [{ amountReceived: 'asc' }, { paymentDate: 'desc' }]
+                : [{ paymentDate: 'desc' }, { createdAt: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

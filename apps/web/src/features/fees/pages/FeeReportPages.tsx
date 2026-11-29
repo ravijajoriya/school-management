@@ -6,15 +6,31 @@ import {
   PAYMENT_MODE_LABELS,
   PAYMENT_MODES,
   PAYMENT_STATUS_LABELS,
+  PAYMENT_SORT_LABELS,
+  PAYMENT_SORTS,
   PAYMENT_STATUSES,
   PERMISSIONS,
   formatRupees,
   type ChequeStatus,
   type PaymentListItem,
   type PaymentMode,
+  type PaymentSort,
   type PaymentStatus,
 } from '@school/shared';
-import { Printer } from 'lucide-react';
+import {
+  Activity,
+  ArrowDownWideNarrow,
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  CreditCard,
+  IndianRupee,
+  Landmark,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -45,6 +61,8 @@ import {
   usePayments,
 } from '../fees-api';
 import { CancelPaymentModal } from './FeeLedgerPages';
+import { DateBox, PaymentCard } from '../components/PaymentParts';
+import { IconSelect, SearchBox, type RowMenuItem } from '@/components/common/ListParts';
 import { usePagination } from '@/lib/use-pagination';
 import { usePrompt } from '@/lib/dialogs';
 
@@ -62,6 +80,7 @@ export function PaymentsPage() {
   const [paymentMode, setMode] = useState<PaymentMode | ''>('');
   const [status, setStatus] = useState<PaymentStatus | ''>('');
   const [chequeStatus, setCheque] = useState<ChequeStatus | ''>('');
+  const [sort, setSort] = useState<PaymentSort>('newest');
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const list = usePayments({
     search: useDebouncedValue(search),
@@ -70,6 +89,7 @@ export function PaymentsPage() {
     paymentMode: paymentMode || undefined,
     status: status || undefined,
     chequeStatus: chequeStatus || undefined,
+    sort: sort === 'newest' ? undefined : sort,
     page,
     pageSize,
   });
@@ -91,54 +111,106 @@ export function PaymentsPage() {
       setMessage({ tone: 'error', text: errorMessages(e)[0] });
     }
   };
+  const bounce = async (p: PaymentListItem) => {
+    const reason = await prompt({
+      title: 'Mark cheque as bounced',
+      label: 'Reason',
+      defaultValue: 'Insufficient funds',
+      confirmLabel: 'Mark bounced',
+      tone: 'danger',
+    });
+    if (reason !== null)
+      void run(
+        () => actions.bounced.mutateAsync({ id: p.id, reason }),
+        `Cheque ${p.referenceNumber} bounced — the dues are payable again.`,
+      );
+  };
+  const pendingCheque = (p: PaymentListItem) =>
+    p.status === 'POSTED' && p.chequeStatus === 'PENDING';
+  const menu = (p: PaymentListItem): RowMenuItem[] => [
+    { label: 'Receipt', icon: ReceiptText, to: `/admin/fees/receipts/${p.id}` },
+    { label: 'Student fees', icon: UserRound, to: `/admin/fees/students/${p.student.id}` },
+    ...(pendingCheque(p) && can(PERMISSIONS.FEES_COLLECT)
+      ? [
+          {
+            label: 'Mark cheque cleared',
+            icon: CircleCheck,
+            onSelect: () =>
+              run(() => actions.cleared.mutateAsync(p.id), `Cheque ${p.referenceNumber} cleared.`),
+          },
+        ]
+      : []),
+    ...(pendingCheque(p) && can(PERMISSIONS.FEES_VOID)
+      ? [{ label: 'Mark cheque bounced', icon: CircleX, danger: true, onSelect: () => bounce(p) }]
+      : []),
+    ...(p.status === 'POSTED' && can(PERMISSIONS.FEES_VOID)
+      ? [
+          {
+            label: 'Void / reverse',
+            icon: RotateCcw,
+            danger: true,
+            onSelect: () => setCancelling(p),
+          },
+        ]
+      : []),
+  ];
+  const total = list.data?.total ?? 0;
 
   return (
-    <div>
-      <PageHeader
-        title="Payments & receipts"
-        description="Every payment recorded, with its receipt. Void or reversed payments stay listed."
-        actions={
-          can(PERMISSIONS.FEES_COLLECT) && (
-            <Link to="/admin/fees/collect">
-              <Button>Collect fees</Button>
-            </Link>
-          )
-        }
-      />
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 sm:mb-5">
+        <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+          Payments & Receipts
+        </h1>
+        <span
+          className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+          aria-hidden="true"
+        />
+        <p className="mt-2 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Every payment recorded, with its receipt. Void or reversed payments stay listed.
+        </p>
+        {can(PERMISSIONS.FEES_COLLECT) && (
+          <Link
+            to="/admin/fees/collect"
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-navy-light"
+          >
+            <IndianRupee className="h-4 w-4" aria-hidden="true" /> Collect fees
+          </Link>
+        )}
+      </div>
       {message && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
-      <Card>
-        <div className="filter-bar flex flex-wrap items-end gap-3 border-b border-gray-200 p-4">
-          <Input
-            type="search"
-            placeholder="Student, admission no., receipt or cheque no."
-            className="max-w-xs"
-            value={search}
-            onChange={(e) => reset(setSearch)(e.target.value)}
-            aria-label="Search payments"
-          />
-          <Input
-            type="date"
+
+      <Card className="mb-3 space-y-2.5 p-3 sm:mb-4 sm:p-4">
+        <SearchBox
+          placeholder="Student, receipt or cheque no."
+          value={search}
+          onChange={(e) => reset(setSearch)(e.target.value)}
+          aria-label="Search payments"
+        />
+        <div className="grid grid-cols-2 gap-2.5">
+          <DateBox
+            label="From date"
             value={from}
+            max={to || undefined}
             onChange={(e) => reset(setFrom)(e.target.value)}
             aria-label="From"
-            className="max-w-[160px]"
           />
-          <Input
-            type="date"
+          <DateBox
+            label="To date"
             value={to}
+            min={from || undefined}
             onChange={(e) => reset(setTo)(e.target.value)}
             aria-label="To"
-            className="max-w-[160px]"
           />
-          <Select
+          <IconSelect
+            icon={CreditCard}
             value={paymentMode}
             onChange={(e) => reset(setMode)(e.target.value as PaymentMode | '')}
             aria-label="Mode"
-            className="max-w-[170px]"
           >
             <option value="">All modes</option>
             {PAYMENT_MODES.map((m) => (
@@ -146,175 +218,98 @@ export function PaymentsPage() {
                 {PAYMENT_MODE_LABELS[m]}
               </option>
             ))}
-          </Select>
-          <Select
+          </IconSelect>
+          <IconSelect
+            icon={Activity}
             value={status}
             onChange={(e) => reset(setStatus)(e.target.value as PaymentStatus | '')}
             aria-label="Status"
-            className="max-w-[140px]"
           >
             <option value="">Any status</option>
-            {PAYMENT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {PAYMENT_STATUS_LABELS[s]}
+            {PAYMENT_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {PAYMENT_STATUS_LABELS[st]}
               </option>
             ))}
-          </Select>
-          <Select
+          </IconSelect>
+          <IconSelect
+            icon={Landmark}
             value={chequeStatus}
             onChange={(e) => reset(setCheque)(e.target.value as ChequeStatus | '')}
             aria-label="Cheque status"
-            className="max-w-[190px]"
+            className="col-span-2"
           >
             <option value="">Any cheque status</option>
-            {CHEQUE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {CHEQUE_STATUS_LABELS[s]}
+            {CHEQUE_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {CHEQUE_STATUS_LABELS[st]}
               </option>
             ))}
-          </Select>
+          </IconSelect>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
+      </Card>
+
+      <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+        <p className="text-[13px] text-ink sm:text-sm">
+          <strong>{total}</strong> payment{total === 1 ? '' : 's'} found
+        </p>
+        <label className="relative inline-flex items-center gap-1.5 text-[13px] text-ink sm:text-sm">
+          <ArrowDownWideNarrow className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+          <span className="text-ink-muted">Sort:</span>
+          <select
+            value={sort}
+            onChange={(e) => reset(setSort)(e.target.value as PaymentSort)}
+            aria-label="Sort payments"
+            className="appearance-none border-0 bg-transparent py-0 pl-0 pr-5 text-[13px] font-medium text-ink focus:outline-none focus:ring-0 sm:text-sm"
+          >
+            {PAYMENT_SORTS.map((o) => (
+              <option key={o} value={o}>
+                {PAYMENT_SORT_LABELS[o]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-0 h-4 w-4 text-ink-muted"
+            aria-hidden="true"
+          />
+        </label>
+      </div>
+
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !list.data?.items.length ? (
+        <Card>
           <EmptyState title="No payments match" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Receipt</th>
-                  <th className="px-4 py-3 font-medium">Student</th>
-                  <th className="px-4 py-3 font-medium">Mode</th>
-                  <th className="px-4 py-3 text-right font-medium">Amount</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {list.data.items.map((p) => (
-                  <tr key={p.id} aria-label={p.receiptNumber ?? p.paymentNumber}>
-                    <td className="px-4 py-3">
-                      <Link
-                        to={`/admin/fees/receipts/${p.id}`}
-                        className="font-mono text-xs text-brand-navy hover:underline"
-                      >
-                        {p.receiptNumber}
-                      </Link>
-                      <div className="text-xs text-ink-muted">
-                        {formatDate(p.paymentDate)} · {p.recordedBy}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link
-                        to={`/admin/fees/students/${p.student.id}`}
-                        className="font-medium text-ink hover:underline"
-                      >
-                        {p.student.fullName}
-                      </Link>
-                      <div className="text-xs text-ink-muted">
-                        {p.student.admissionNumber} · {p.student.className} –{' '}
-                        {p.student.sectionName}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      {PAYMENT_MODE_LABELS[p.paymentMode]}
-                      {p.referenceNumber && (
-                        <div className="text-xs">
-                          {p.referenceNumber}
-                          {p.bankName ? ` · ${p.bankName}` : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      className={`px-4 py-3 text-right font-medium ${p.status !== 'POSTED' ? 'text-ink-muted line-through' : ''}`}
-                    >
-                      {money(p.amountReceived)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {p.status !== 'POSTED' ? (
-                        <Badge tone="red">{PAYMENT_STATUS_LABELS[p.status]}</Badge>
-                      ) : (
-                        <Badge tone="green">Posted</Badge>
-                      )}{' '}
-                      {p.chequeStatus && (
-                        <Badge
-                          tone={
-                            p.chequeStatus === 'CLEARED'
-                              ? 'green'
-                              : p.chequeStatus === 'BOUNCED'
-                                ? 'red'
-                                : 'amber'
-                          }
-                        >
-                          {CHEQUE_STATUS_LABELS[p.chequeStatus]}
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      {p.status === 'POSTED' &&
-                        p.chequeStatus === 'PENDING' &&
-                        can(PERMISSIONS.FEES_COLLECT) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              run(
-                                () => actions.cleared.mutateAsync(p.id),
-                                `Cheque ${p.referenceNumber} cleared.`,
-                              )
-                            }
-                          >
-                            Cleared
-                          </Button>
-                        )}
-                      {p.status === 'POSTED' &&
-                        p.chequeStatus === 'PENDING' &&
-                        can(PERMISSIONS.FEES_VOID) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={async () => {
-                              const reason = await prompt({
-                                title: 'Mark cheque as bounced',
-                                label: 'Reason',
-                                defaultValue: 'Insufficient funds',
-                                confirmLabel: 'Mark bounced',
-                                tone: 'danger',
-                              });
-                              if (reason !== null)
-                                void run(
-                                  () => actions.bounced.mutateAsync({ id: p.id, reason }),
-                                  `Cheque ${p.referenceNumber} bounced — the dues are payable again.`,
-                                );
-                            }}
-                          >
-                            Bounced
-                          </Button>
-                        )}
-                      {p.status === 'POSTED' && can(PERMISSIONS.FEES_VOID) && (
-                        <Button size="sm" variant="ghost" onClick={() => setCancelling(p)}>
-                          Void / reverse
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {list.data && list.data.total > 0 && (
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Payments">
+          {list.data.items.map((p) => (
+            <PaymentCard
+              key={p.id}
+              payment={p}
+              actions={menu(p)}
+              quickAction={
+                pendingCheque(p) && can(PERMISSIONS.FEES_VOID)
+                  ? { label: 'Bounced', onClick: () => bounce(p) }
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {list.data && total > 0 && (
+        <Card className="mt-3 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
-            total={list.data.total}
+            total={total}
             onChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </Card>
+      )}
       {cancelling && (
         <CancelPaymentModal payment={cancelling} onClose={() => setCancelling(null)} />
       )}

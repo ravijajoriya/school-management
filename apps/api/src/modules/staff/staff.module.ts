@@ -73,6 +73,13 @@ export class EmployeesController {
     return this.employees.roleOptions();
   }
 
+  /** Departments already used on staff records, for the staff form's dropdown. */
+  @Get('departments')
+  @RequirePermissions(PERMISSIONS.EMPLOYEES_READ)
+  departments() {
+    return this.employees.departments();
+  }
+
   /** Active staff names for dropdowns (class teacher, assignments). */
   @Get('options')
   @RequirePermissions(PERMISSIONS.ACADEMICS_READ)

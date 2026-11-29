@@ -10,6 +10,7 @@ import {
 } from '@school/shared';
 import {
   ArrowLeft,
+  CalendarDays,
   CalendarHeart,
   CircleCheck,
   Clock,
@@ -17,6 +18,7 @@ import {
   Printer,
   Radio,
   Trash2,
+  UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -53,6 +55,10 @@ import {
 } from '../timetable-api';
 import { useHolidays } from '@/features/holidays/holidays-api';
 import { useConfirm } from '@/lib/dialogs';
+import { HeroCard } from '@/components/common/HeroCard';
+import { SearchBox } from '@/components/common/ListParts';
+import { LeaveIllustration } from '@/features/leave/LeaveReviewParts';
+import { CountItem, TimetableRow } from '../components/TimetableListParts';
 import {
   addDays,
   isoWeekday,
@@ -339,62 +345,112 @@ export function TimetablesPage() {
   const { years, yearId, setYearId } = useYearSelection();
   const list = useTimetables(yearId);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const all = list.data ?? [];
+  const q = search.trim().toLowerCase();
+  const shown = all.filter(
+    (t) =>
+      !q ||
+      `${t.section.className} – ${t.section.sectionName} ${t.section.className} ${t.section.sectionName} ${t.name}`
+        .toLowerCase()
+        .includes(q),
+  );
+  const count = (st: TimetableStatus) => all.filter((t) => t.status === st).length;
   return (
-    <div>
-      <PageHeader
+    <div className="mx-auto max-w-5xl">
+      <HeroCard
         title="Timetables"
         description="One published timetable per section. Publishing checks that no teacher is in two places at once."
-        actions={
-          <>
-            <YearPicker yearId={yearId} onChange={setYearId} years={years.data} />
-            <Link to="/admin/timetables/teachers">
-              <Button variant="secondary">Teacher timetables</Button>
-            </Link>
-            {can(PERMISSIONS.TIMETABLE_MANAGE) && (
-              <Button onClick={() => setCreating(true)}>New timetable</Button>
-            )}
-          </>
-        }
+        illustration={<LeaveIllustration />}
       />
+
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:mb-4 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="relative col-span-2 min-w-0 sm:w-72">
+          <CalendarDays
+            className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <YearPicker
+            yearId={yearId}
+            onChange={setYearId}
+            years={years.data}
+            className="w-full !pl-9"
+          />
+        </div>
+        <Link
+          to="/admin/timetables/teachers"
+          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] font-medium text-ink shadow-sm transition-colors hover:bg-gray-50 sm:ml-auto sm:px-4 sm:text-sm"
+        >
+          <UserRound className="h-4 w-4" aria-hidden="true" /> Teacher timetables
+        </Link>
+        {can(PERMISSIONS.TIMETABLE_MANAGE) && (
+          <Button onClick={() => setCreating(true)} className="gap-1.5 !px-3 sm:!px-4">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New timetable
+          </Button>
+        )}
+      </div>
+
+      {all.length > 0 && (
+        <Card className="mb-3 grid grid-cols-3 divide-x divide-gray-100 py-3 sm:mb-4 sm:py-4">
+          <CountItem
+            icon={CalendarDays}
+            tone="bg-blue-50 text-blue-600"
+            value={all.length}
+            label="Total timetables"
+          />
+          <CountItem
+            icon={CircleCheck}
+            tone="bg-green-50 text-green-600"
+            value={count('PUBLISHED')}
+            label="Published"
+          />
+          <CountItem
+            icon={Clock}
+            tone="bg-violet-50 text-violet-600"
+            value={count('DRAFT')}
+            label="Drafts"
+          />
+        </Card>
+      )}
+
+      {all.length > 0 && (
+        <SearchBox
+          className="mb-3 sm:mb-4"
+          placeholder="Search class or timetable"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search timetables"
+        />
+      )}
+
       <Card>
         {list.isLoading ? (
           <PageSpinner />
-        ) : !list.data?.length ? (
+        ) : !all.length ? (
           <EmptyState title="No timetables yet" />
+        ) : !shown.length ? (
+          <EmptyState title="No timetable matches your search" />
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Section</th>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Periods / lessons</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {list.data.map((t) => (
-                <tr key={t.id}>
-                  <td className="px-4 py-3 font-medium text-ink">
-                    {t.section.className} – {t.section.sectionName}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/admin/timetables/${t.id}`}
-                      className="text-brand-navy hover:underline"
-                    >
-                      {t.name}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 text-ink-muted">
-                    {t.periods} periods · {t.lessons} lessons/week
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={STATUS_TONE[t.status]}>{TIMETABLE_STATUS_LABELS[t.status]}</Badge>
-                  </td>
+          <div className="overflow-hidden rounded-xl">
+            <table className="min-w-full text-sm">
+              <thead className="bg-surface text-left text-[11px] uppercase tracking-wide text-ink-muted sm:text-xs">
+                <tr>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Section</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Timetable</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Periods / lessons</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Status</th>
+                  <th className="w-10">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {shown.map((t) => (
+                  <TimetableRow key={t.id} timetable={t} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       {creating && (

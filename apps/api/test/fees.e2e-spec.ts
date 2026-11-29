@@ -439,6 +439,16 @@ describe('Fees, payments & receipts (e2e)', () => {
       // The year's totals for the dashboard: billed − collected = outstanding.
       expect(summary.year).toMatchObject({ collected: 5700 });
       expect(summary.year.billed - summary.year.collected).toBe(summary.year.outstanding);
+
+      // Payments list sorting (Payments & Receipts page).
+      const amounts = async (sort: string) =>
+        (await api('get', `/fees/payments?sort=${sort}`).expect(200)).body.items.map(
+          (p: { amountReceived: number }) => p.amountReceived,
+        );
+      const asc = await amounts('amount_asc');
+      expect(asc).toEqual([...asc].sort((a, b) => a - b));
+      expect(await amounts('amount_desc')).toEqual([...asc].reverse());
+      await api('get', '/fees/payments?sort=sideways').expect(400);
     });
 
     it('limits who can collect, adjust and void', async () => {

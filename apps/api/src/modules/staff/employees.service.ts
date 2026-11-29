@@ -200,6 +200,17 @@ export class EmployeesService {
     );
   }
 
+  /** Distinct departments on staff records, A–Z. */
+  async departments(): Promise<string[]> {
+    const rows = await this.prisma.employee.findMany({
+      where: { department: { not: null } },
+      select: { department: true },
+      distinct: ['department'],
+      orderBy: { department: 'asc' },
+    });
+    return rows.map((r) => r.department!.trim()).filter(Boolean);
+  }
+
   /**
    * Every role that has at least one user (counted like the Roles page), with how many of those
    * users are staff, and the ones without a staff record (they can't show in the staff list).

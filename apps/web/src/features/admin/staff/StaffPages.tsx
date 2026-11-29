@@ -14,18 +14,23 @@ import {
 import {
   ArrowLeft,
   BookOpen,
+  Briefcase,
   CalendarDays,
   CalendarOff,
   FileText,
   IdCard,
   Link2,
+  Mail,
   Pencil,
+  Phone,
   Plus,
+  ToggleLeft,
   Unlink,
+  UserPlus,
   UserRound,
   UsersRound,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
@@ -58,6 +63,7 @@ import {
   useEmployees,
   useLinkEmployeeUser,
   useSaveEmployee,
+  useStaffDepartments,
   useStaffRoleOptions,
 } from '../people-api';
 import { usePagination } from '@/lib/use-pagination';
@@ -113,10 +119,12 @@ export function EmployeesPage() {
         illustration={<StaffIllustration />}
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 sm:mb-4 sm:gap-3 [&_button]:text-[13px] sm:[&_button]:text-sm">
+      {/* One row on phones too: CSV and Excel on the left, Add staff member on the right. */}
+      <div className="mb-3 flex items-center gap-1.5 sm:mb-4 sm:gap-3 [&_button]:gap-1.5 [&_button]:whitespace-nowrap [&_button]:px-2.5 [&_button]:text-[13px] sm:[&_button]:gap-2 sm:[&_button]:px-4 sm:[&_button]:text-sm">
         <ExportButtons
           size="md"
           report="staff"
+          className="flex shrink-0 items-center gap-1.5 sm:gap-3"
           params={{
             status: status || undefined,
             roleId: roleId || undefined,
@@ -124,7 +132,7 @@ export function EmployeesPage() {
           }}
         />
         <PermissionGate permissions={[PERMISSIONS.EMPLOYEES_MANAGE]}>
-          <Button onClick={() => setAdding(true)} className="ml-auto">
+          <Button onClick={() => setAdding(true)} className="ml-auto shrink-0">
             <Plus className="h-4 w-4" aria-hidden="true" /> Add staff member
           </Button>
         </PermissionGate>
@@ -335,27 +343,38 @@ function EmployeeFormModal({
 }) {
   const save = useSaveEmployee();
   const [serverError, setServerError] = useState<string | null>(null);
-  const { register, control, handleSubmit, setError, formState } = useForm<CreateEmployeeInput>({
-    resolver: zodResolver(createEmployeeSchema),
-    defaultValues: {
-      employeeCode: employee?.employeeCode ?? '',
-      firstName: employee?.firstName ?? '',
-      lastName: employee?.lastName ?? '',
-      email: employee?.email ?? '',
-      phone: employee?.phone ?? '',
-      dateOfBirth: employee?.dateOfBirth ?? '',
-      joiningDate: employee?.joiningDate ?? todayIso(),
-      designation: employee?.designation ?? '',
-      department: employee?.department ?? '',
-      employmentType: employee?.employmentType ?? '',
-      status: employee?.status ?? 'ACTIVE',
-      licenceNumber: employee?.licenceNumber ?? '',
-      licenceExpiry: employee?.licenceExpiry ?? '',
-    },
-  });
+  const { register, control, handleSubmit, setError, setValue, formState } =
+    useForm<CreateEmployeeInput>({
+      resolver: zodResolver(createEmployeeSchema),
+      defaultValues: {
+        employeeCode: employee?.employeeCode ?? '',
+        firstName: employee?.firstName ?? '',
+        lastName: employee?.lastName ?? '',
+        email: employee?.email ?? '',
+        phone: employee?.phone ?? '',
+        dateOfBirth: employee?.dateOfBirth ?? '',
+        joiningDate: employee?.joiningDate ?? todayIso(),
+        designation: employee?.designation ?? '',
+        department: employee?.department ?? '',
+        employmentType: employee?.employmentType ?? '',
+        status: employee?.status ?? 'ACTIVE',
+        licenceNumber: employee?.licenceNumber ?? '',
+        licenceExpiry: employee?.licenceExpiry ?? '',
+      },
+    });
   const { errors } = formState;
   const designation = useWatch({ control, name: 'designation' }) ?? '';
   const showLicence = /driver/i.test(designation) || !!employee?.licenceNumber;
+  const status = useWatch({ control, name: 'status' });
+  const departments = useStaffDepartments();
+  const [newDepartment, setNewDepartment] = useState(false);
+  // Existing departments, plus this person's own if it is not among them yet.
+  const departmentOptions = [
+    ...new Set([
+      ...(departments.data ?? []),
+      ...(employee?.department ? [employee.department] : []),
+    ]),
+  ].sort((a, b) => a.localeCompare(b));
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);
     try {
@@ -387,111 +406,235 @@ function EmployeeFormModal({
       setServerError(general[0] ?? null);
     }
   });
+  const leadIcon = '!pl-10';
+  // Date fields: our calendar icon on the left; the browser's own picker button is stretched
+  // invisibly over the whole field, so a tap anywhere opens the picker.
+  const dateField = `${leadIcon} relative [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`;
   return (
     <Modal
       open
       onClose={onClose}
       title={employee ? `Edit ${employee.fullName}` : 'Add staff member'}
+      description={employee ? 'Update this staff profile.' : 'Create a new staff profile.'}
+      icon={employee ? Pencil : UserPlus}
+      tone="blue"
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={onSubmit} loading={formState.isSubmitting}>
+          <Button
+            onClick={onSubmit}
+            loading={formState.isSubmitting}
+            className="flex-1 sm:flex-none"
+          >
             Save
           </Button>
         </>
       }
     >
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <form onSubmit={onSubmit} className="space-y-3 sm:space-y-4" noValidate>
         {serverError && <Alert>{serverError}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="First name" htmlFor="e-first" error={errors.firstName?.message} required>
-            <Input id="e-first" {...register('firstName')} />
-          </Field>
-          <Field label="Last name" htmlFor="e-last" error={errors.lastName?.message}>
-            <Input id="e-last" {...register('lastName')} />
-          </Field>
-          <Field
-            label="Employee code"
-            htmlFor="e-code"
-            error={errors.employeeCode?.message}
-            hint={employee ? undefined : 'Empty = automatic'}
-          >
-            <Input id="e-code" {...register('employeeCode')} />
-          </Field>
-          <Field label="Designation" htmlFor="e-desig" error={errors.designation?.message} required>
-            <Input id="e-desig" placeholder="TGT Mathematics" {...register('designation')} />
-          </Field>
-          <Field label="Department" htmlFor="e-dept" error={errors.department?.message}>
-            <Input id="e-dept" {...register('department')} />
-          </Field>
-          <Field label="Employment type" htmlFor="e-type">
-            <Select id="e-type" {...register('employmentType')}>
-              <option value="">—</option>
-              {EMPLOYMENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {EMPLOYMENT_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Phone" htmlFor="e-phone" error={errors.phone?.message}>
-            <Input id="e-phone" type="tel" {...register('phone')} />
-          </Field>
-          <Field label="Email" htmlFor="e-email" error={errors.email?.message}>
-            <Input id="e-email" type="email" {...register('email')} />
-          </Field>
-          <Field label="Date of birth" htmlFor="e-dob" error={errors.dateOfBirth?.message}>
-            <Input id="e-dob" type="date" {...register('dateOfBirth')} />
-          </Field>
-          <Field label="Joining date" htmlFor="e-join" error={errors.joiningDate?.message} required>
-            <Input id="e-join" type="date" {...register('joiningDate')} />
-          </Field>
-          <Field label="Status" htmlFor="e-status">
-            <Select id="e-status" {...register('status')}>
-              {EMPLOYEE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {EMPLOYEE_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {showLicence && (
-          <fieldset className="rounded-xl border border-gray-200 p-4">
-            <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-brand-navy">
-              <IdCard className="h-4 w-4" aria-hidden="true" /> Driving licence
-            </legend>
-            <p className="mb-3 text-xs text-ink-muted">
-              Needed before a driver can be put on a vehicle. A licence expiring within 30 days is
-              flagged on the Vehicles page.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Licence number"
-                htmlFor="e-licence"
-                error={errors.licenceNumber?.message}
-              >
-                <Input
-                  id="e-licence"
-                  placeholder="RJ14 20190012345"
-                  {...register('licenceNumber')}
-                />
-              </Field>
-              <Field
-                label="Valid until"
-                htmlFor="e-licence-exp"
-                error={errors.licenceExpiry?.message}
-              >
-                <Input id="e-licence-exp" type="date" {...register('licenceExpiry')} />
+
+        <SectionCard icon={UserRound} title="Personal details" dense>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="First name" htmlFor="e-first" error={errors.firstName?.message} required>
+              <Input id="e-first" placeholder="Enter first name" {...register('firstName')} />
+            </Field>
+            <Field label="Last name" htmlFor="e-last" error={errors.lastName?.message}>
+              <Input id="e-last" placeholder="Enter last name" {...register('lastName')} />
+            </Field>
+            <div className="col-span-2">
+              <Field label="Date of birth" htmlFor="e-dob" error={errors.dateOfBirth?.message}>
+                <Lead icon={CalendarDays}>
+                  <Input
+                    id="e-dob"
+                    type="date"
+                    className={dateField}
+                    {...register('dateOfBirth')}
+                  />
+                </Lead>
               </Field>
             </div>
-          </fieldset>
-        )}
+          </div>
+        </SectionCard>
+
+        <SectionCard icon={Briefcase} title="Employment details" tone="violet" dense>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Designation"
+              htmlFor="e-desig"
+              error={errors.designation?.message}
+              required
+            >
+              <Input id="e-desig" placeholder="e.g. TGT Maths" {...register('designation')} />
+            </Field>
+            <Field label="Department" htmlFor="e-dept" error={errors.department?.message}>
+              {newDepartment ? (
+                <Input
+                  id="e-dept"
+                  placeholder="New department"
+                  autoFocus
+                  {...register('department')}
+                />
+              ) : (
+                <Select
+                  id="e-dept"
+                  {...register('department', {
+                    onChange: (ev: { target: { value: string } }) => {
+                      if (ev.target.value === NEW_DEPARTMENT) {
+                        setValue('department', '');
+                        setNewDepartment(true);
+                      }
+                    },
+                  })}
+                >
+                  <option value="">Select</option>
+                  {departmentOptions.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                  <option value={NEW_DEPARTMENT}>+ New department…</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Employment type" htmlFor="e-type">
+              <Select id="e-type" {...register('employmentType')}>
+                <option value="">Select type</option>
+                {EMPLOYMENT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {EMPLOYMENT_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label="Joining date"
+              htmlFor="e-join"
+              error={errors.joiningDate?.message}
+              required
+            >
+              <Lead icon={CalendarDays}>
+                <Input id="e-join" type="date" className={dateField} {...register('joiningDate')} />
+              </Lead>
+            </Field>
+            {employee && (
+              <Field label="Employee code" htmlFor="e-code" error={errors.employeeCode?.message}>
+                <Input id="e-code" {...register('employeeCode')} />
+              </Field>
+            )}
+          </div>
+          {showLicence && (
+            <fieldset className="mt-3 rounded-xl border border-gray-200 p-3 sm:p-4">
+              <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-brand-navy">
+                <IdCard className="h-4 w-4" aria-hidden="true" /> Driving licence
+              </legend>
+              <p className="mb-3 text-xs text-ink-muted">
+                Needed before a driver can be put on a vehicle. A licence expiring within 30 days is
+                flagged on the Vehicles page.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Licence number"
+                  htmlFor="e-licence"
+                  error={errors.licenceNumber?.message}
+                >
+                  <Input
+                    id="e-licence"
+                    placeholder="RJ14 20190012345"
+                    {...register('licenceNumber')}
+                  />
+                </Field>
+                <Field
+                  label="Valid until"
+                  htmlFor="e-licence-exp"
+                  error={errors.licenceExpiry?.message}
+                >
+                  <Input id="e-licence-exp" type="date" {...register('licenceExpiry')} />
+                </Field>
+              </div>
+            </fieldset>
+          )}
+        </SectionCard>
+
+        <SectionCard icon={Mail} title="Contact details" tone="green" dense>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Phone" htmlFor="e-phone" error={errors.phone?.message}>
+              <Lead icon={Phone}>
+                <Input
+                  id="e-phone"
+                  type="tel"
+                  placeholder="Enter phone number"
+                  className={leadIcon}
+                  {...register('phone')}
+                />
+              </Lead>
+            </Field>
+            <Field label="Email" htmlFor="e-email" error={errors.email?.message}>
+              <Lead icon={Mail}>
+                <Input
+                  id="e-email"
+                  type="email"
+                  placeholder="Enter email address"
+                  className={leadIcon}
+                  {...register('email')}
+                />
+              </Lead>
+            </Field>
+          </div>
+        </SectionCard>
+
+        <SectionCard icon={ToggleLeft} title="Account status" tone="amber" dense>
+          <Field label="Status" htmlFor="e-status">
+            <Lead
+              dot={
+                status === 'ACTIVE'
+                  ? 'bg-green-500'
+                  : status === 'LEFT'
+                    ? 'bg-red-500'
+                    : 'bg-gray-400'
+              }
+            >
+              <Select id="e-status" className={leadIcon} {...register('status')}>
+                {EMPLOYEE_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {EMPLOYEE_STATUS_LABELS[st]}
+                  </option>
+                ))}
+              </Select>
+            </Lead>
+          </Field>
+        </SectionCard>
       </form>
     </Modal>
+  );
+}
+
+const NEW_DEPARTMENT = '__new__';
+
+/** An icon (or coloured dot) inside the left edge of a field; give the control `!pl-10`. */
+function Lead({
+  icon: Icon,
+  dot,
+  children,
+}: {
+  icon?: typeof Phone;
+  dot?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute inset-y-0 left-3.5 z-10 flex items-center text-ink">
+        {Icon ? (
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+        )}
+      </span>
+      {children}
+    </div>
   );
 }
 
