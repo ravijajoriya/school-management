@@ -79,7 +79,7 @@ test.describe('Fees & receipts', () => {
     await headDialog.getByLabel('Code').fill('TUITION');
     await headDialog.getByLabel('Name').fill('Tuition fee');
     await headDialog.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByRole('cell', { name: 'Tuition fee' })).toBeVisible();
+    await expect(page.getByRole('listitem', { name: 'Tuition fee' })).toBeVisible();
 
     await navTo(page, 'Fee Plans');
     await expect(page).toHaveURL(/\/admin\/fees\/plans$/);

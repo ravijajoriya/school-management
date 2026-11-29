@@ -15,11 +15,13 @@ import {
   CirclePlus,
   FileText,
   GraduationCap,
+  Laptop,
   Layers,
   Pencil,
   Plus,
   Receipt,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -32,8 +34,8 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
+  Pagination,
   Select,
 } from '@/components/ui';
 import { YearPicker } from '@/features/admin/components/YearPicker';
@@ -50,65 +52,156 @@ import {
 } from '../fees-api';
 import { useConfirm } from '@/lib/dialogs';
 import { toneFor } from '@/lib/list-tone';
+import { useRowPages } from '@/lib/use-row-pages';
+import { SearchBox } from '@/components/common/ListParts';
 
 // --- Fee heads ---------------------------------------------------------------------------------
+
+function headLook(h: FeeHeadItem): [typeof Layers, string] {
+  const name = `${h.code} ${h.name}`;
+  if (/exam/i.test(name)) return [FileText, 'bg-amber-50 text-amber-600'];
+  if (/annual/i.test(name)) return [CalendarDays, 'bg-violet-50 text-violet-600'];
+  if (/tuition/i.test(name)) return [GraduationCap, 'bg-blue-50 text-blue-600'];
+  if (/computer|lab|it\b/i.test(name)) return [Laptop, 'bg-sky-50 text-sky-600'];
+  if (/transport|bus|van/i.test(name)) return [Bus, 'bg-orange-50 text-orange-600'];
+  if (/sport|games/i.test(name)) return [Trophy, 'bg-green-50 text-green-600'];
+  if (/misc/i.test(name)) return [Layers, 'bg-rose-50 text-rose-600'];
+  return [Receipt, 'bg-gray-100 text-gray-600'];
+}
 
 export function FeeHeadsPage() {
   const { can } = useAuth();
   const manage = can(PERMISSIONS.FEES_CONFIGURE);
   const heads = useFeeHeads();
   const [editing, setEditing] = useState<FeeHeadItem | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const list = (heads.data ?? []).filter(
+    (h) => !q || h.name.toLowerCase().includes(q) || h.code.toLowerCase().includes(q),
+  );
+  const pages = useRowPages(list.length);
   return (
-    <div className="max-w-4xl">
-      <PageHeader
-        title="Fee heads"
-        description="The kinds of fees the school charges, e.g. tuition, annual charges, examination, transport."
-        actions={manage && <Button onClick={() => setEditing('new')}>New fee head</Button>}
-      />
-      <Card>
-        {heads.isLoading ? (
-          <PageSpinner />
-        ) : !heads.data?.length ? (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 sm:h-12 sm:w-12">
+            <Layers className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+              Fee Heads
+            </h1>
+            <span
+              className="mt-1 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          The kinds of fees the school charges, e.g. tuition, annual charges, examination,
+          transport.
+        </p>
+      </div>
+
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 sm:gap-3">
+        <SearchBox
+          className="min-w-0 flex-1"
+          placeholder="Search fee heads"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            pages.setPage(1);
+          }}
+          aria-label="Search fee heads"
+        />
+        {manage && (
+          <Button
+            onClick={() => setEditing('new')}
+            className="shrink-0 gap-1 !px-2.5 !text-[13px] sm:gap-1.5 sm:!px-4 sm:!text-sm"
+          >
+            <CirclePlus className="h-4 w-4" aria-hidden="true" /> New fee head
+          </Button>
+        )}
+      </div>
+
+      {heads.isLoading ? (
+        <PageSpinner />
+      ) : !heads.data?.length ? (
+        <Card>
           <EmptyState
             title="No fee heads yet"
             description="Add tuition, annual charges, examination fee and so on."
           />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Code</th>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {heads.data.map((h) => (
-                <tr key={h.id}>
-                  <td className="px-4 py-3 font-mono text-xs">{h.code}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-ink">{h.name}</div>
-                    {h.description && <div className="text-xs text-ink-muted">{h.description}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={h.isActive ? 'green' : 'gray'}>
-                      {h.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(h)}>
-                        Edit
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+        </Card>
+      ) : !list.length ? (
+        <Card>
+          <EmptyState title="No fee head matches your search" />
+        </Card>
+      ) : (
+        <ul className="space-y-2.5 sm:space-y-3" aria-label="Fee heads">
+          {list.map((h, i) => {
+            const [Icon, tone] = headLook(h);
+            return (
+              <li
+                key={h.id}
+                aria-label={h.name}
+                className={`flex items-center gap-3 rounded-2xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/50 sm:gap-4 sm:p-4 ${
+                  pages.onPage(i) ? '' : 'hidden'
+                }`}
+              >
+                <span
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${tone}`}
+                >
+                  <Icon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11.5px] font-medium uppercase tracking-wide text-ink-muted sm:text-xs">
+                    {h.code}
+                  </p>
+                  <p className="truncate text-[15px] font-bold text-brand-navy sm:text-base">
+                    {h.name}
+                  </p>
+                  {h.description && (
+                    <p className="truncate text-[12px] text-ink-muted sm:text-[13px]">
+                      {h.description}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold sm:text-xs ${
+                    h.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {h.isActive ? 'Active' : 'Inactive'}
+                </span>
+                {manage && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(h)}
+                    aria-label={`Edit ${h.name}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-50 text-ink ring-1 ring-gray-200 transition-colors hover:bg-gray-100"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.length > 0 && (
+        <Card className="mt-3 sm:mt-4">
+          <Pagination
+            className="py-3.5"
+            page={pages.page}
+            totalPages={pages.totalPages}
+            total={pages.total}
+            onChange={pages.setPage}
+            pageSize={pages.pageSize}
+            onPageSizeChange={pages.setPageSize}
+          />
+        </Card>
+      )}
       {editing && (
         <FeeHeadModal head={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
