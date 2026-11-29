@@ -1,16 +1,12 @@
 import {
   ADJUSTMENT_TYPE_LABELS,
   ADJUSTMENT_TYPES,
-  CHEQUE_STATUS_LABELS,
-  DUE_STATUS_LABELS,
   PAYMENT_MODE_LABELS,
   PAYMENT_MODES,
-  PAYMENT_STATUS_LABELS,
   PERMISSIONS,
   formatRupees,
   type AdjustmentType,
   type DueItem,
-  type DueStatus,
   type PaymentListItem,
   type PaymentMode,
   type StudentLedger,
@@ -22,7 +18,14 @@ import {
   BookOpen,
   CalendarDays,
   CircleCheck,
+  CirclePlus,
+  CircleX,
+  CreditCard,
+  FilePlus,
+  IndianRupee,
   Layers,
+  Receipt,
+  RotateCcw,
   Printer,
   Search,
   Sparkles,
@@ -32,14 +35,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Select,
   Textarea,
@@ -62,56 +63,20 @@ import {
 } from '../fees-api';
 import { useConfirm, usePrompt } from '@/lib/dialogs';
 import { SectionCard } from '@/components/common/SectionCard';
-import { InitialsAvatar, SearchBox } from '@/components/common/ListParts';
+import { InitialsAvatar, SearchBox, type RowMenuItem } from '@/components/common/ListParts';
+import {
+  DueSheet,
+  DuesTable,
+  LedgerStatement,
+  LedgerTotalsTiles,
+  PaymentRow,
+  StudentPickerModal,
+} from '../components/LedgerParts';
+import { PAYMENT_FILTERS, matchesPaymentFilter, type PaymentFilter } from '../ledger-filters';
 
-const DUE_TONE: Record<DueStatus, 'gray' | 'amber' | 'green' | 'navy'> = {
-  OPEN: 'gray',
-  PARTIAL: 'amber',
-  PAID: 'green',
-  WAIVED: 'navy',
-};
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
 const money = (n: number) => formatRupees(n);
-
-function Totals({ ledger }: { ledger: StudentLedger }) {
-  const t = ledger.totals;
-  const cells: [string, number, string?][] = [
-    ['Billed', t.billed],
-    ['Fines', t.fines],
-    ['Concessions', -t.reductions],
-    ['Paid', t.paid],
-    ['Balance', t.balance, t.balance > 0 ? 'text-red-700' : 'text-green-700'],
-    ['Overdue', t.overdue, t.overdue > 0 ? 'text-red-700' : undefined],
-  ];
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      {cells.map(([label, value, color]) => (
-        <Card key={label} className="p-3">
-          <p className="text-xs uppercase tracking-wide text-ink-muted">{label}</p>
-          <p className={`mt-1 text-lg font-bold ${color ?? 'text-brand-navy'}`}>{money(value)}</p>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function PaymentStatusBadges({ p }: { p: PaymentListItem }) {
-  return (
-    <>
-      {p.status !== 'POSTED' && <Badge tone="red">{PAYMENT_STATUS_LABELS[p.status]}</Badge>}{' '}
-      {p.chequeStatus && (
-        <Badge
-          tone={
-            p.chequeStatus === 'CLEARED' ? 'green' : p.chequeStatus === 'BOUNCED' ? 'red' : 'amber'
-          }
-        >
-          {CHEQUE_STATUS_LABELS[p.chequeStatus]}
-        </Badge>
-      )}
-    </>
-  );
-}
 
 // --- Student fee ledger --------------------------------------------------------------------
 
@@ -127,6 +92,10 @@ export function StudentFeesPage() {
   const [charging, setCharging] = useState(false);
   const [cancelling, setCancelling] = useState<PaymentListItem | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [viewing, setViewing] = useState<DueItem | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [tab, setTab] = useState<'dues' | 'payments' | 'ledger'>('dues');
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
   const del = useDeleteDue();
   const generate = useGenerateDues();
   const actions = usePaymentActions();
@@ -147,49 +116,217 @@ export function StudentFeesPage() {
     }
   };
 
+  const canAdjust = can(PERMISSIONS.FEES_ADJUST);
+  const canConfigure = can(PERMISSIONS.FEES_CONFIGURE) && !closed;
+  const payments = l.payments.filter((p) => matchesPaymentFilter(p, paymentFilter));
+  const paymentActions = (p: PaymentListItem): RowMenuItem[] => [
+    { label: 'Receipt', icon: Receipt, to: `/admin/fees/receipts/${p.id}` },
+    ...(p.status === 'POSTED' && p.chequeStatus === 'PENDING' && can(PERMISSIONS.FEES_COLLECT)
+      ? [
+          {
+            label: 'Mark cheque cleared',
+            icon: CircleCheck,
+            onSelect: () =>
+              run(() => actions.cleared.mutateAsync(p.id), 'Cheque marked as cleared.'),
+          },
+        ]
+      : []),
+    ...(p.status === 'POSTED' && p.chequeStatus === 'PENDING' && can(PERMISSIONS.FEES_VOID)
+      ? [
+          {
+            label: 'Mark cheque bounced',
+            icon: CircleX,
+            danger: true,
+            onSelect: async () => {
+              const reason = await prompt({
+                title: 'Mark cheque as bounced',
+                label: 'Reason',
+                defaultValue: 'Insufficient funds',
+                confirmLabel: 'Mark bounced',
+                tone: 'danger',
+              });
+              if (reason !== null)
+                void run(
+                  () => actions.bounced.mutateAsync({ id: p.id, reason }),
+                  'Cheque marked as bounced; the dues are payable again.',
+                );
+            },
+          },
+        ]
+      : []),
+    ...(p.status === 'POSTED' && can(PERMISSIONS.FEES_VOID)
+      ? [
+          {
+            label: 'Void / reverse',
+            icon: RotateCcw,
+            danger: true,
+            onSelect: () => setCancelling(p),
+          },
+        ]
+      : []),
+  ];
+
+  const duesCard = (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 sm:px-5">
+        <h2 className="text-[17px] font-bold text-brand-navy sm:text-lg">Dues</h2>
+        {canConfigure && (
+          <div className="flex gap-1.5 sm:gap-2 [&_button]:gap-1 [&_button]:!px-2 [&_button]:text-[11.5px] sm:[&_button]:gap-1.5 sm:[&_button]:!px-3 sm:[&_button]:text-xs">
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={generate.isPending}
+              onClick={async () => {
+                setMessage(null);
+                try {
+                  const r = await generate.mutateAsync({ enrolmentId: e!.id });
+                  setMessage({
+                    tone: r.duesCreated ? 'success' : 'error',
+                    text: r.duesCreated
+                      ? `${r.duesCreated} due(s) added from the class fee plan.`
+                      : 'Already billed from every active fee plan of the class.',
+                  });
+                } catch (err) {
+                  setMessage({ tone: 'error', text: errorMessages(err)[0] });
+                }
+              }}
+            >
+              <FilePlus className="h-3.5 w-3.5" aria-hidden="true" /> Bill from class plan
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setCharging(true)}>
+              <CirclePlus className="h-3.5 w-3.5" aria-hidden="true" /> Add one-off charge
+            </Button>
+          </div>
+        )}
+      </div>
+      {l.dues.length === 0 ? (
+        <EmptyState
+          title="No dues yet"
+          description="Generate dues from the class fee plan, or add a one-off charge."
+        />
+      ) : (
+        <div className="overflow-hidden rounded-b-xl border-t border-gray-100">
+          <DuesTable dues={l.dues} onOpen={setViewing} />
+        </div>
+      )}
+    </Card>
+  );
+
+  const paymentsCard = (
+    <Card>
+      <div className="flex items-center justify-between gap-2 px-3.5 py-3 sm:px-5">
+        <h2 className="text-[17px] font-bold text-brand-navy sm:text-lg">Payments</h2>
+        {l.payments.length > 0 && (
+          <Select
+            value={paymentFilter}
+            onChange={(ev) => setPaymentFilter(ev.target.value as PaymentFilter)}
+            aria-label="Show payments"
+            className="!w-auto"
+          >
+            {PAYMENT_FILTERS.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+      {l.payments.length === 0 ? (
+        <EmptyState title="No payments yet" />
+      ) : !payments.length ? (
+        <p className="border-t border-gray-100 px-3.5 py-4 text-sm text-ink-muted sm:px-5">
+          No payments of this kind.
+        </p>
+      ) : (
+        <ul className="divide-y divide-gray-100 border-t border-gray-100">
+          {payments.map((p) => (
+            <PaymentRow key={p.id} payment={p} actions={paymentActions(p)} />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+
   return (
-    <div className="max-w-6xl">
+    <div className="mx-auto max-w-5xl">
       <Link
         to={`/admin/students/${l.student.id}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-brand-navy hover:underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Student record
       </Link>
-      <PageHeader
-        title={`Fees · ${l.student.fullName}`}
-        description={
-          e
-            ? `${l.student.admissionNumber} · ${e.className} – ${e.sectionName}${e.rollNumber ? ` · Roll ${e.rollNumber}` : ''} · ${e.academicYear.name}`
-            : `${l.student.admissionNumber} · not enrolled`
-        }
-        actions={
-          <>
-            {l.years.length > 1 && (
-              <Select
-                value={e?.academicYear.id ?? ''}
-                onChange={(ev) => setParams({ year: ev.target.value })}
-                aria-label="Academic year"
-                className="max-w-[160px]"
-              >
-                {l.years.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.name}
-                  </option>
-                ))}
-              </Select>
+
+      {/* Student */}
+      <div className="mb-3 flex items-start gap-3 sm:mb-4">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-brand-navy sm:h-16 sm:w-16">
+          <UserRound className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold leading-tight text-brand-navy sm:text-2xl">
+            <span className="sr-only">Fees · </span>
+            {l.student.fullName}
+          </h1>
+          <p className="mt-0.5 text-[13px] text-ink-muted sm:text-sm">
+            {l.student.admissionNumber}
+            {e ? (
+              <>
+                {' · '}
+                <span className="whitespace-nowrap">
+                  {e.className} – {e.sectionName}
+                </span>
+                {e.rollNumber && (
+                  <>
+                    {' · '}
+                    <span className="whitespace-nowrap">Roll {e.rollNumber}</span>
+                  </>
+                )}
+              </>
+            ) : (
+              ' · not enrolled'
             )}
-            {e && can(PERMISSIONS.FEES_COLLECT) && l.totals.balance > 0 && (
-              <Link
-                to={`/admin/fees/collect?studentId=${l.student.id}${yearId ? `&year=${yearId}` : ''}`}
-              >
-                <Button>Collect payment</Button>
-              </Link>
-            )}
-          </>
-        }
-      />
+          </p>
+          {e && (
+            <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ink-muted sm:text-sm">
+              <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {l.years.length > 1 ? (
+                <select
+                  value={e.academicYear.id}
+                  onChange={(ev) => setParams({ year: ev.target.value })}
+                  aria-label="Academic year"
+                  className="rounded-md border-0 bg-transparent py-0 pl-0 pr-6 text-[13px] text-ink-muted focus:ring-2 focus:ring-brand-gold/40 sm:text-sm"
+                >
+                  {l.years.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                e.academicYear.name
+              )}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-ink shadow-sm hover:bg-gray-50 sm:text-sm"
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" /> Change
+        </button>
+      </div>
+
+      {e && can(PERMISSIONS.FEES_COLLECT) && l.totals.balance > 0 && (
+        <Link
+          to={`/admin/fees/collect?studentId=${l.student.id}${yearId ? `&year=${yearId}` : ''}`}
+          className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-navy-light sm:mb-4 sm:w-fit sm:px-6"
+        >
+          <IndianRupee className="h-4 w-4" aria-hidden="true" /> Collect payment
+        </Link>
+      )}
+
       {message && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
@@ -199,212 +336,82 @@ export function StudentFeesPage() {
           description="Enrol the student first; fees belong to a class and year."
         />
       ) : (
-        <div className="space-y-6">
-          <Totals ledger={l} />
+        <div className="space-y-3 sm:space-y-4">
+          <LedgerTotalsTiles totals={l.totals} />
 
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-4">
-              <h2 className="font-semibold text-brand-navy">Dues</h2>
-              {can(PERMISSIONS.FEES_CONFIGURE) && !closed && (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={generate.isPending}
-                    onClick={async () => {
-                      setMessage(null);
-                      try {
-                        const r = await generate.mutateAsync({ enrolmentId: e.id });
-                        setMessage({
-                          tone: r.duesCreated ? 'success' : 'error',
-                          text: r.duesCreated
-                            ? `${r.duesCreated} due(s) added from the class fee plan.`
-                            : 'Already billed from every active fee plan of the class.',
-                        });
-                      } catch (err) {
-                        setMessage({ tone: 'error', text: errorMessages(err)[0] });
-                      }
-                    }}
-                  >
-                    Bill from class plan
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setCharging(true)}>
-                    Add one-off charge
-                  </Button>
-                </div>
-              )}
-            </div>
-            {l.dues.length === 0 ? (
-              <EmptyState
-                title="No dues yet"
-                description="Generate dues from the class fee plan, or add a one-off charge."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
-                    <tr>
-                      <th className="px-4 py-2 font-medium">Fee</th>
-                      <th className="px-4 py-2 font-medium">Due date</th>
-                      <th className="px-4 py-2 text-right font-medium">Billed</th>
-                      <th className="px-4 py-2 text-right font-medium">Adjusted</th>
-                      <th className="px-4 py-2 text-right font-medium">Paid</th>
-                      <th className="px-4 py-2 text-right font-medium">Balance</th>
-                      <th className="px-4 py-2 font-medium">Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {l.dues.map((d) => (
-                      <tr key={d.id} aria-label={d.description} className="align-top">
-                        <td className="px-4 py-2">
-                          <div className="font-medium text-ink">{d.description}</div>
-                          {d.adjustments.map((a) => (
-                            <div key={a.id} className="text-xs text-ink-muted">
-                              {ADJUSTMENT_TYPE_LABELS[a.adjustmentType]}{' '}
-                              {a.adjustmentType === 'FINE' ? '+' : '−'}
-                              {money(a.amount)} · {a.reason} · {a.approvedBy},{' '}
-                              {formatDate(a.effectiveDate)}
-                            </div>
-                          ))}
-                        </td>
-                        <td
-                          className={`px-4 py-2 ${d.overdue ? 'font-medium text-red-700' : 'text-ink-muted'}`}
-                        >
-                          {d.dueDate ? formatDate(d.dueDate) : '—'}
-                          {d.overdue && <div className="text-xs">overdue</div>}
-                        </td>
-                        <td className="px-4 py-2 text-right">{money(d.amountDue)}</td>
-                        <td className="px-4 py-2 text-right text-ink-muted">
-                          {d.fines || d.reductions ? money(d.fines - d.reductions) : '—'}
-                        </td>
-                        <td className="px-4 py-2 text-right">{d.paid ? money(d.paid) : '—'}</td>
-                        <td className="px-4 py-2 text-right font-semibold">{money(d.balance)}</td>
-                        <td className="px-4 py-2">
-                          <Badge tone={DUE_TONE[d.status]}>{DUE_STATUS_LABELS[d.status]}</Badge>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right">
-                          {can(PERMISSIONS.FEES_ADJUST) && (
-                            <Button size="sm" variant="ghost" onClick={() => setAdjusting(d)}>
-                              Adjust
-                            </Button>
-                          )}
-                          {can(PERMISSIONS.FEES_CONFIGURE) && d.canDelete && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={async () => {
-                                if (
-                                  await confirm({
-                                    title: `Delete "${d.description}"?`,
-                                    confirmLabel: 'Delete',
-                                    tone: 'danger',
-                                  })
-                                )
-                                  void run(() => del.mutateAsync(d.id), 'Due deleted.');
-                              }}
-                            >
-                              Delete
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div role="tablist" aria-label="Fee sections" className="flex border-b border-gray-200">
+            {(
+              [
+                ['dues', 'Dues', Layers],
+                ['payments', 'Payments', CreditCard],
+                ['ledger', 'Ledger', BookOpen],
+              ] as const
+            ).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-[13px] font-medium transition-colors sm:flex-none sm:px-5 sm:text-sm ${
+                  tab === key
+                    ? 'border-brand-navy font-semibold text-brand-navy'
+                    : 'border-transparent text-ink-muted hover:text-brand-navy'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'dues' && (
+            <>
+              {duesCard}
+              {paymentsCard}
+            </>
+          )}
+          {tab === 'payments' && paymentsCard}
+          {tab === 'ledger' && (
+            <Card className="overflow-hidden">
+              <h2 className="px-3.5 py-3 text-[17px] font-bold text-brand-navy sm:px-5 sm:text-lg">
+                Ledger
+              </h2>
+              <div className="border-t border-gray-100">
+                <LedgerStatement ledger={l} />
               </div>
-            )}
-          </Card>
-
-          <Card>
-            <h2 className="border-b border-gray-200 p-4 font-semibold text-brand-navy">Payments</h2>
-            {l.payments.length === 0 ? (
-              <EmptyState title="No payments yet" />
-            ) : (
-              <ul className="divide-y divide-gray-100">
-                {l.payments.map((p) => (
-                  <li
-                    key={p.id}
-                    className="flex flex-wrap items-start justify-between gap-3 p-4"
-                    aria-label={`Payment ${p.receiptNumber ?? p.paymentNumber}`}
-                  >
-                    <div className="text-sm">
-                      <p
-                        className={`font-medium ${p.status !== 'POSTED' ? 'text-ink-muted line-through' : 'text-ink'}`}
-                      >
-                        {money(p.amountReceived)} · {PAYMENT_MODE_LABELS[p.paymentMode]} ·{' '}
-                        {formatDate(p.paymentDate)}
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        {p.receiptNumber} {p.referenceNumber && `· Ref ${p.referenceNumber}`} · by{' '}
-                        {p.recordedBy}
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        {p.allocations
-                          .map((a) => `${a.description} ${money(a.amount)}`)
-                          .join(' · ')}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <PaymentStatusBadges p={p} />
-                      <Link
-                        to={`/admin/fees/receipts/${p.id}`}
-                        className="text-sm text-brand-navy hover:underline"
-                      >
-                        Receipt
-                      </Link>
-                      {p.status === 'POSTED' &&
-                        p.chequeStatus === 'PENDING' &&
-                        can(PERMISSIONS.FEES_COLLECT) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              run(
-                                () => actions.cleared.mutateAsync(p.id),
-                                'Cheque marked as cleared.',
-                              )
-                            }
-                          >
-                            Cleared
-                          </Button>
-                        )}
-                      {p.status === 'POSTED' &&
-                        p.chequeStatus === 'PENDING' &&
-                        can(PERMISSIONS.FEES_VOID) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={async () => {
-                              const reason = await prompt({
-                                title: 'Mark cheque as bounced',
-                                label: 'Reason',
-                                defaultValue: 'Insufficient funds',
-                                confirmLabel: 'Mark bounced',
-                                tone: 'danger',
-                              });
-                              if (reason !== null)
-                                void run(
-                                  () => actions.bounced.mutateAsync({ id: p.id, reason }),
-                                  'Cheque marked as bounced; the dues are payable again.',
-                                );
-                            }}
-                          >
-                            Bounced
-                          </Button>
-                        )}
-                      {p.status === 'POSTED' && can(PERMISSIONS.FEES_VOID) && (
-                        <Button size="sm" variant="ghost" onClick={() => setCancelling(p)}>
-                          Void / reverse
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+            </Card>
+          )}
         </div>
+      )}
+      {viewing && (
+        <DueSheet
+          due={viewing}
+          onClose={() => setViewing(null)}
+          onAdjust={
+            canAdjust
+              ? () => {
+                  setAdjusting(viewing);
+                  setViewing(null);
+                }
+              : undefined
+          }
+          onDelete={
+            can(PERMISSIONS.FEES_CONFIGURE) && viewing.canDelete
+              ? async () => {
+                  const d = viewing;
+                  setViewing(null);
+                  if (
+                    await confirm({
+                      title: `Delete "${d.description}"?`,
+                      confirmLabel: 'Delete',
+                      tone: 'danger',
+                    })
+                  )
+                    void run(() => del.mutateAsync(d.id), 'Due deleted.');
+                }
+              : undefined
+          }
+        />
       )}
       {adjusting && (
         <AdjustModal
@@ -417,6 +424,7 @@ export function StudentFeesPage() {
       {cancelling && (
         <CancelPaymentModal payment={cancelling} onClose={() => setCancelling(null)} />
       )}
+      {picking && <StudentPickerModal onClose={() => setPicking(false)} />}
     </div>
   );
 }

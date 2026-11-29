@@ -115,7 +115,8 @@ test.describe('Fees & receipts', () => {
     await page.goto('/admin/fees/payments');
     await page.getByRole('link', { name: 'Aarav Sharma' }).click();
     await expect(page.getByRole('row', { name: 'Tuition fee — Q1' })).toContainText('Paid');
-    await page.getByRole('button', { name: 'Void / reverse' }).click();
+    await page.getByRole('button', { name: /^Actions for payment RCT\// }).click();
+    await page.getByRole('menuitem', { name: 'Void / reverse' }).click();
     const voidDialog = page.getByRole('dialog', { name: /Void or reverse RCT\// });
     await voidDialog.getByLabel('Reason').fill('Entered for the wrong student');
     await voidDialog.getByRole('button', { name: 'Void payment' }).click();
@@ -123,7 +124,8 @@ test.describe('Fees & receipts', () => {
     await expect(page.getByRole('listitem', { name: /Payment RCT\// })).toContainText('Void');
 
     // The receipt is kept, marked cancelled.
-    await page.getByRole('link', { name: 'Receipt', exact: true }).click();
+    await page.getByRole('button', { name: /^Actions for payment RCT\// }).click();
+    await page.getByRole('menuitem', { name: 'Receipt' }).click();
     await expect(page.getByRole('status')).toContainText(
       'This receipt is cancelled: Entered for the wrong student',
     );

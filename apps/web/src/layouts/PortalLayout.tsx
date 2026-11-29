@@ -93,10 +93,13 @@ export function PortalLayout({
   const current = activeItem(visible, pathname);
   // A page deeper than its menu item (e.g. a report card) can name itself via the route's
   // `handle.title`; the menu item then joins the breadcrumb.
-  const pageTitle = useMatches()
-    .map((m) => (m.handle as { title?: string } | undefined)?.title)
-    .filter(Boolean)
+  const handle = useMatches()
+    .map((m) => m.handle as { title?: string; crumb?: string } | undefined)
+    .filter((h) => h?.title)
     .pop();
+  const pageTitle = handle?.title;
+  // Pages outside the menu (e.g. a student's fees) can name the section they belong to.
+  const crumb = current?.section ?? handle?.crumb;
   const activeSection = current?.section ?? null;
   const [openSection, setOpenSection] = useState<string | null>(activeSection);
   // When the user lands on a page in another section, open that section (adjusting state while
@@ -320,10 +323,10 @@ export function PortalLayout({
                 aria-label="You are here"
               >
                 <span>{title}</span>
-                {current?.section && (
+                {crumb && (
                   <>
                     <ChevronRight className="h-3 w-3" aria-hidden="true" />
-                    <span>{current.section}</span>
+                    <span>{crumb}</span>
                   </>
                 )}
                 {pageTitle && current && (

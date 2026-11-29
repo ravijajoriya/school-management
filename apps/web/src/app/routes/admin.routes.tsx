@@ -373,10 +373,12 @@ function guarded(
   load: () => Promise<{ Component: React.ComponentType }>,
   /** Top-bar title when the page sits below its menu item (the item joins the breadcrumb). */
   title?: string,
+  /** Breadcrumb section for pages that no menu item covers. */
+  crumb?: string,
 ): RouteObject {
   return {
     path,
-    ...(title ? { handle: { title } } : {}),
+    ...(title ? { handle: { title, crumb } } : {}),
     element: <RequireAuth permissions={[permission]} />,
     children: [{ index: true, lazy: load }],
   };
@@ -456,9 +458,13 @@ export const adminRoutes: RouteObject = {
         guarded('fees/collect', PERMISSIONS.FEES_COLLECT, async () => ({
           Component: (await feeLedger()).CollectFeesPage,
         })),
-        guarded('fees/students/:studentId', PERMISSIONS.FEES_READ, async () => ({
-          Component: (await feeLedger()).StudentFeesPage,
-        })),
+        guarded(
+          'fees/students/:studentId',
+          PERMISSIONS.FEES_READ,
+          async () => ({ Component: (await feeLedger()).StudentFeesPage }),
+          'Fees',
+          'Students',
+        ),
         guarded('fees/receipts/:paymentId', PERMISSIONS.FEES_READ, async () => ({
           Component: (await feeLedger()).ReceiptPage,
         })),
