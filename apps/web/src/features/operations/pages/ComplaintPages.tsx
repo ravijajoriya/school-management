@@ -7,8 +7,21 @@ import {
   type ComplaintCategory,
   type ComplaintStatus,
 } from '@school/shared';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowLeft,
+  FileText,
+  Layers,
+  Megaphone,
+  NotebookPen,
+  Phone,
+  Plus,
+  Search,
+  Tag,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
@@ -23,13 +36,15 @@ import {
   PageSpinner,
   Pagination,
   Select,
+  Textarea,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { Td, Th } from '../components/OpsParts';
-import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
+import { ComplaintCard, ComplaintStatusTile } from '../components/ComplaintParts';
+import { OpsPageHeader } from '../components/OpsParts';
+import { useFormErrors } from '../ops-utils';
 import {
   useComplaint,
   useComplaintAssignees,
@@ -65,128 +80,136 @@ export function ComplaintsPage() {
   });
   const summary = useComplaintSummary();
   const [creating, setCreating] = useState(false);
+  const filterBy = (s: ComplaintStatus | '') => {
+    setStatus(s);
+    setPage(1);
+  };
   return (
     <div className="max-w-5xl">
-      <PageHeader
+      <OpsPageHeader
+        icon={Megaphone}
         title="Complaints"
         description="Complaints and grievances from parents, students or staff, with who is handling them and how they were resolved."
         actions={
           <>
-            <ExportButtons report="complaints" params={{ status: status || undefined }} />
-            {manage && <Button onClick={() => setCreating(true)}>Log complaint</Button>}
+            <ExportButtons
+              report="complaints"
+              params={{ status: status || undefined }}
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
+            {manage && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Log complaint
+              </Button>
+            )}
           </>
         }
       />
       {summary.data && (
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div
+          className="mb-3 grid grid-cols-2 gap-2.5 sm:mb-4 sm:grid-cols-4 sm:gap-3"
+          aria-label="Complaint counts"
+          role="group"
+        >
           {COMPLAINT_STATUSES.map((s) => (
-            <Card key={s} className="p-4">
-              <div className="text-xs uppercase tracking-wide text-ink-muted">
-                {COMPLAINT_STATUS_LABELS[s]}
-              </div>
-              <div className="text-2xl font-bold text-brand-navy">
-                {summary.data.byStatus[s] ?? 0}
-              </div>
-            </Card>
+            <ComplaintStatusTile
+              key={s}
+              status={s}
+              count={summary.data.byStatus[s] ?? 0}
+              active={status === s}
+              onClick={() => filterBy(status === s ? '' : s)}
+            />
           ))}
         </div>
       )}
-      <Card>
-        <div className="grid gap-3 border-b border-gray-100 p-4 sm:grid-cols-3">
-          <Field label="Search" htmlFor="cm-search">
-            <Input
-              id="cm-search"
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Reference, subject or name"
-            />
-          </Field>
-          <Field label="Status" htmlFor="cm-status">
-            <Select
-              id="cm-status"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as ComplaintStatus | '');
-                setPage(1);
-              }}
-            >
-              <option value="">All</option>
-              {COMPLAINT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {COMPLAINT_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Category" htmlFor="cm-category">
-            <Select
-              id="cm-category"
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value as ComplaintCategory | '');
-                setPage(1);
-              }}
-            >
-              <option value="">All</option>
-              {COMPLAINT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {COMPLAINT_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            id="cm-search"
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Reference, subject or name"
+            aria-label="Search"
+            className="!pl-10"
+          />
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No complaints" />
-        ) : (
-          <>
-            <table className="min-w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <Th>Reference</Th>
-                  <Th>Subject</Th>
-                  <Th>Category</Th>
-                  <Th>Assigned to</Th>
-                  <Th>Status</Th>
-                  <Th>Logged</Th>
-                </tr>
-              </thead>
-              <tbody className={tbodyClass}>
-                {list.data.items.map((c) => (
-                  <tr key={c.id}>
-                    <Td className="font-mono text-xs">
-                      <Link
-                        to={`/admin/complaints/${c.id}`}
-                        className="text-brand-navy hover:underline"
-                      >
-                        {c.referenceNumber}
-                      </Link>
-                    </Td>
-                    <Td>
-                      <div className="font-medium text-ink">{c.subject}</div>
-                      {c.submittedByName && (
-                        <div className="text-xs text-ink-muted">From {c.submittedByName}</div>
-                      )}
-                    </Td>
-                    <Td>{COMPLAINT_CATEGORY_LABELS[c.category]}</Td>
-                    <Td>{c.assignedTo?.fullName ?? '—'}</Td>
-                    <Td>
-                      <Badge tone={STATUS_TONE[c.status]}>
-                        {COMPLAINT_STATUS_LABELS[c.status]}
-                      </Badge>
-                    </Td>
-                    <Td className="text-xs text-ink-muted">{formatDateTime(c.createdAt)}</Td>
-                  </tr>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="flex items-end gap-2 sm:gap-3">
+            <span className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-ink sm:h-10 sm:w-10">
+              <Layers className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <label htmlFor="cm-status" className="mb-1 block text-[13px] text-ink sm:text-sm">
+                Status
+              </label>
+              <Select
+                id="cm-status"
+                value={status}
+                onChange={(e) => filterBy(e.target.value as ComplaintStatus | '')}
+                className="!py-1.5 sm:!py-2"
+              >
+                <option value="">All</option>
+                {COMPLAINT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {COMPLAINT_STATUS_LABELS[s]}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </Select>
+            </div>
+          </div>
+          <div className="flex items-end gap-2 border-l border-gray-200 pl-3 sm:gap-3 sm:pl-4">
+            <span className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-ink sm:h-10 sm:w-10">
+              <Tag className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <label htmlFor="cm-category" className="mb-1 block text-[13px] text-ink sm:text-sm">
+                Category
+              </label>
+              <Select
+                id="cm-category"
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value as ComplaintCategory | '');
+                  setPage(1);
+                }}
+                className="!py-1.5 sm:!py-2"
+              >
+                <option value="">All</option>
+                {COMPLAINT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {COMPLAINT_CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </div>
+      </Card>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !list.data?.items.length ? (
+        <Card>
+          <EmptyState icon={Megaphone} title="No complaints" />
+        </Card>
+      ) : (
+        <>
+          <ul className="space-y-2.5 sm:space-y-3" aria-label="Complaints">
+            {list.data.items.map((c) => (
+              <ComplaintCard key={c.id} complaint={c} />
+            ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
             <Pagination
+              className="py-3.5"
               page={list.data.page}
               totalPages={list.data.totalPages}
               total={list.data.total}
@@ -194,9 +217,9 @@ export function ComplaintsPage() {
               pageSize={pageSize}
               onPageSizeChange={setPageSize}
             />
-          </>
-        )}
-      </Card>
+          </Card>
+        </>
+      )}
       {creating && <NewComplaintModal onClose={() => setCreating(false)} />}
     </div>
   );
@@ -230,14 +253,17 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       size="lg"
+      icon={Megaphone}
+      tone="blue"
       onClose={onClose}
       title="Log complaint"
+      description="Report an issue or concern."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={create.isPending}>
+          <Button onClick={submit} loading={create.isPending} className="flex-[1.4] sm:flex-none">
             Log complaint
           </Button>
         </>
@@ -245,7 +271,7 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4">
         {errs.general && <Alert>{errs.general}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+        <IconRow icon={Tag}>
           <Field label="Category" htmlFor="nc-category" required>
             <Select id="nc-category" value={form.category} onChange={set('category')}>
               {COMPLAINT_CATEGORIES.map((c) => (
@@ -255,39 +281,86 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
               ))}
             </Select>
           </Field>
+        </IconRow>
+        <IconRow icon={FileText}>
           <Field label="Subject" htmlFor="nc-subject" error={errs.fields.subject} required>
-            <Input id="nc-subject" value={form.subject} onChange={set('subject')} />
+            <Input
+              id="nc-subject"
+              value={form.subject}
+              onChange={set('subject')}
+              maxLength={180}
+              placeholder="Brief title of the complaint"
+            />
           </Field>
-        </div>
-        <Field label="Details" htmlFor="nc-desc" error={errs.fields.description} required>
-          <textarea
-            id="nc-desc"
-            rows={4}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-            value={form.description}
-            onChange={set('description')}
-          />
-        </Field>
+        </IconRow>
+        <IconRow icon={NotebookPen}>
+          <Field label="Details" htmlFor="nc-desc" error={errs.fields.description} required>
+            <Textarea
+              id="nc-desc"
+              rows={4}
+              value={form.description}
+              onChange={set('description')}
+              maxLength={DETAILS_MAX}
+              placeholder="Describe the issue in detail…"
+              aria-describedby="nc-desc-count"
+            />
+            <p id="nc-desc-count" className="text-right text-xs text-ink-muted">
+              {form.description.length} / {DETAILS_MAX.toLocaleString('en-IN')}
+            </p>
+          </Field>
+        </IconRow>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Raised by" htmlFor="nc-name" hint="Parent, student or staff name">
-            <Input id="nc-name" value={form.submittedByName} onChange={set('submittedByName')} />
-          </Field>
-          <Field label="Contact phone" htmlFor="nc-phone" error={errs.fields.contactPhone}>
-            <Input id="nc-phone" value={form.contactPhone} onChange={set('contactPhone')} />
-          </Field>
+          <IconRow icon={UserRound}>
+            <Field label="Raised by" htmlFor="nc-name">
+              <Input
+                id="nc-name"
+                value={form.submittedByName}
+                onChange={set('submittedByName')}
+                placeholder="Parent, student or staff name"
+              />
+            </Field>
+          </IconRow>
+          <IconRow icon={Phone}>
+            <Field label="Contact phone" htmlFor="nc-phone" error={errs.fields.contactPhone}>
+              <Input
+                id="nc-phone"
+                type="tel"
+                inputMode="tel"
+                value={form.contactPhone}
+                onChange={set('contactPhone')}
+                placeholder="Enter 10-digit number"
+              />
+            </Field>
+          </IconRow>
         </div>
-        <Field label="Assign to" htmlFor="nc-assign" error={errs.fields.assignedTo}>
-          <Select id="nc-assign" value={form.assignedTo} onChange={set('assignedTo')}>
-            <option value="">Not yet</option>
-            {assignees.data?.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.fullName}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <IconRow icon={Users}>
+          <Field label="Assign to" htmlFor="nc-assign" error={errs.fields.assignedTo}>
+            <Select id="nc-assign" value={form.assignedTo} onChange={set('assignedTo')}>
+              <option value="">Not yet</option>
+              {assignees.data?.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </IconRow>
       </div>
     </Modal>
+  );
+}
+
+const DETAILS_MAX = 5000;
+
+/** A form field with a soft icon tile to its left, lined up with the input. */
+function IconRow({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="mt-[26px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-ink sm:h-11 sm:w-11">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }
 

@@ -27,6 +27,7 @@ export const REPORT_EXPORTS = {
   'payroll-register': { label: 'Payroll register', permission: PERMISSIONS.PAYROLL_READ },
   inventory: { label: 'Inventory register', permission: PERMISSIONS.INVENTORY_READ },
   'transport-riders': { label: 'Transport riders', permission: PERMISSIONS.TRANSPORT_READ },
+  'transport-vehicles': { label: 'Transport vehicles', permission: PERMISSIONS.TRANSPORT_READ },
   complaints: { label: 'Complaints', permission: PERMISSIONS.COMPLAINTS_READ },
   enquiries: { label: 'Admission enquiries', permission: PERMISSIONS.ENQUIRIES_READ },
 } as const satisfies Record<string, { label: string; permission: PermissionCode }>;

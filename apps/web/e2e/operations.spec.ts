@@ -143,7 +143,9 @@ test.describe('School operations', () => {
     await page.getByLabel(/^Conductor/).selectOption({ label: 'Gopal Saini' });
     await page.getByRole('button', { name: 'Save vehicle' }).click();
     await expect(page.getByRole('link', { name: 'RJ 14 PA 1234' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: /Bhanwar Singh/ })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Vehicles' }).getByRole('listitem').first(),
+    ).toContainText('Bhanwar Singh');
 
     // Service history: one service with a part; the crew is ticked as having gone along.
     await page.getByRole('link', { name: 'RJ 14 PA 1234' }).click();
@@ -160,8 +162,13 @@ test.describe('School operations', () => {
     await expect(svc.getByLabel('Bhanwar Singh · Driver')).toBeChecked();
     await expect(svc.getByText('₹6,500')).toBeVisible();
     await svc.getByRole('button', { name: 'Save record' }).click();
-    await expect(page.getByRole('cell', { name: /Battery \(65 Ah\)/ })).toBeVisible();
-    await expect(page.getByText('At 26,900 km', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /^Service of .*₹6,500/ }).click();
+    await expect(page.getByText('Battery (65 Ah)')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Service', exact: true }).getByText('At 26,900 km', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'Vehicles' }).first().click();
 
     await page
@@ -190,7 +197,9 @@ test.describe('School operations', () => {
     await assign.getByLabel(/^Route/).selectOption({ label: 'Route 1 – Vaishali Nagar (0/12)' });
     await assign.getByLabel('Stop').selectOption({ label: 'Gandhi Path' });
     await page.getByRole('button', { name: 'Assign', exact: true }).click();
-    await expect(page.getByRole('cell', { name: /Aarav Sharma/ })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Students on transport' }).getByRole('listitem'),
+    ).toContainText('Aarav Sharma');
 
     await page
       .getByRole('navigation', { name: 'Transport' })
@@ -240,24 +249,24 @@ test.describe('School operations', () => {
     await expect(page).toHaveURL(/\/admin\/payroll$/);
     await page.getByRole('button', { name: 'Prepare payroll' }).click();
     await expect(page).toHaveURL(/\/admin\/payroll\/[0-9a-f-]+$/);
-    await page
-      .getByRole('row', { name: /Anil Meena/ })
-      .getByRole('button', { name: 'Edit' })
-      .click();
+    const anil = page
+      .getByRole('list', { name: 'Staff pay' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Anil Meena' });
+    await anil.getByRole('button', { name: 'Show details for Anil Meena' }).click();
+    await anil.getByRole('button', { name: 'Edit Anil Meena' }).click();
     await page.getByLabel('Basic pay').fill('30000');
     await page.getByLabel('House rent allowance (HRA)').fill('4500');
     await page.getByLabel('Provident fund (PF)').fill('1800');
     await expect(page.getByText(/Net pay:\s*₹32,700$/)).toBeVisible();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('row', { name: /Anil Meena/ })).toContainText('₹32,700');
+    await expect(anil).toContainText('₹32,700');
     await page.getByRole('button', { name: 'Approve' }).click();
     await confirmDialog(page, 'Approve');
     await expect(
       page.getByText('Payroll approved. Staff can now see their payslips.'),
     ).toBeVisible();
-    await expect(
-      page.getByRole('row', { name: /Anil Meena/ }).getByRole('button', { name: 'Edit' }),
-    ).toHaveCount(0);
+    await expect(anil.getByRole('button', { name: 'Edit Anil Meena' })).toHaveCount(0);
 
     const teacher = await browser.newPage();
     await signIn(teacher, ACCOUNTS.teacher.email, ACCOUNTS.teacher.password, /\/teacher$/);
@@ -271,14 +280,20 @@ test.describe('School operations', () => {
     await expect(teacher).toHaveURL(/\/teacher\/meetings$/);
     await teacher.getByRole('button', { name: 'Schedule meeting' }).click();
     await teacher.getByLabel(/^Student/).selectOption({ label: 'Aarav Sharma' });
-    await teacher.getByLabel(/Date and time/).fill(`${addDays(today(), 3)}T10:30`);
+    await teacher.getByLabel('Meeting date').fill(addDays(today(), 3));
+    await teacher.getByLabel('Meeting time').fill('10:30');
     await teacher.getByLabel('Purpose').fill('Maths progress');
-    await teacher.getByRole('button', { name: 'Schedule', exact: true }).click();
-    await expect(teacher.getByRole('cell', { name: /Aarav Sharma/ })).toBeVisible();
-    await teacher.getByRole('button', { name: 'Update' }).click();
+    await teacher.getByRole('dialog').getByRole('button', { name: 'Schedule meeting' }).click();
+    const meeting = teacher
+      .getByRole('list', { name: 'Meetings' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Aarav Sharma' });
+    await expect(meeting).toContainText('Scheduled');
+    await meeting.getByRole('button', { name: /^Update meeting/ }).click();
     await teacher.getByLabel(/What was discussed/).fill('Agreed on extra practice.');
     await teacher.getByRole('button', { name: 'Mark as held' }).click();
-    await teacher.getByLabel('Show').selectOption('');
-    await expect(teacher.getByRole('row', { name: /Aarav Sharma/ })).toContainText('Completed');
+    await expect(meeting).toContainText('Completed');
+    await teacher.getByRole('button', { name: 'Completed', exact: true }).click();
+    await expect(meeting).toContainText('Agreed on extra practice.');
   });
 });

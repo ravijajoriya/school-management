@@ -2,31 +2,31 @@ import {
   ITEM_CONDITIONS,
   ITEM_CONDITION_LABELS,
   PERMISSIONS,
-  formatRupees,
   type InventoryItemRow,
   type ItemCondition,
 } from '@school/shared';
+import { Activity, Boxes, Plus, Search, Tag } from 'lucide-react';
 import { useState } from 'react';
+import { ViewToggle } from '@/components/common/ListParts';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { Td, Th } from '../components/OpsParts';
-import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
+import { useViewMode } from '@/lib/use-view-mode';
+import { InventoryItemCard, InventorySummaryCard } from '../components/InventoryParts';
+import { OpsPageHeader } from '../components/OpsParts';
+import { useFormErrors } from '../ops-utils';
 import {
   useDeleteInventoryCategory,
   useDeleteInventoryItem,
@@ -39,13 +39,6 @@ import {
 import { ExportButtons } from '@/features/reports/components/ExportButtons';
 import { usePagination } from '@/lib/use-pagination';
 import { useConfirm } from '@/lib/dialogs';
-
-const CONDITION_TONE: Record<ItemCondition, 'green' | 'amber' | 'red' | 'gray'> = {
-  GOOD: 'green',
-  NEEDS_REPAIR: 'amber',
-  DAMAGED: 'red',
-  DISPOSED: 'gray',
-};
 
 export function InventoryPage() {
   const confirm = useConfirm();
@@ -69,6 +62,7 @@ export function InventoryPage() {
   const [editing, setEditing] = useState<InventoryItemRow | 'new' | null>(null);
   const [managingCategories, setManagingCategories] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useViewMode('inventory');
   const onDelete = async (i: InventoryItemRow) => {
     if (
       !(await confirm({
@@ -87,117 +81,131 @@ export function InventoryPage() {
     }
   };
   return (
-    <div className="max-w-6xl">
-      <PageHeader
+    <div className="max-w-5xl">
+      <OpsPageHeader
+        icon={Boxes}
         title="Inventory"
         description="The school's asset register: furniture, IT, lab and sports equipment, and where it is."
         actions={
           <>
-            <ExportButtons report="inventory" params={{ categoryId: categoryId || undefined }} />
+            <ExportButtons
+              report="inventory"
+              params={{ categoryId: categoryId || undefined }}
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
             {manage && (
               <>
                 <Button variant="secondary" onClick={() => setManagingCategories(true)}>
-                  Categories
+                  <Tag className="h-4 w-4" aria-hidden="true" /> Categories
                 </Button>
-                <Button onClick={() => setEditing('new')} disabled={!categories.data?.length}>
-                  New item
+                <Button
+                  onClick={() => setEditing('new')}
+                  disabled={!categories.data?.length}
+                  className="ml-auto sm:ml-0"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" /> New item
                 </Button>
               </>
             )}
           </>
         }
       />
-      {summary.data && summary.data.categories.length > 0 && (
-        <Card className="mb-4 overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Category</Th>
-                <Th right>Items</Th>
-                <Th right>Quantity</Th>
-                <Th right>Needs attention</Th>
-                <Th right>Purchase value</Th>
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {summary.data.categories.map((c) => (
-                <tr key={c.id}>
-                  <Td>{c.name}</Td>
-                  <Td right>{c.items}</Td>
-                  <Td right>{c.quantity}</Td>
-                  <Td right>{c.needsAttention || '—'}</Td>
-                  <Td right>{formatRupees(c.value)}</Td>
-                </tr>
-              ))}
-              <tr className="font-semibold">
-                <Td>Total (excluding disposed)</Td>
-                <Td right />
-                <Td right />
-                <Td right />
-                <Td right>{formatRupees(summary.data.totalValue)}</Td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
+      {summary.data && (
+        <div className="mb-3 sm:mb-4">
+          <InventorySummaryCard summary={summary.data} />
+        </div>
       )}
       {error && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert>{error}</Alert>
         </div>
       )}
-      <Card>
-        <div className="grid gap-3 border-b border-gray-100 p-4 sm:grid-cols-3">
-          <Field label="Search" htmlFor="iv-search">
-            <Input
-              id="iv-search"
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Name, asset code or location"
-            />
-          </Field>
-          <Field label="Category" htmlFor="iv-cat">
-            <Select
-              id="iv-cat"
-              value={categoryId}
-              onChange={(e) => {
-                setCategoryId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All</option>
-              {categories.data?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Condition" htmlFor="iv-cond">
-            <Select
-              id="iv-cond"
-              value={conditionStatus}
-              onChange={(e) => {
-                setCondition(e.target.value as ItemCondition | '');
-                setPage(1);
-              }}
-            >
-              <option value="">All</option>
-              {ITEM_CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {ITEM_CONDITION_LABELS[c]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            id="iv-search"
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Name, asset code or location"
+            aria-label="Search"
+            className="!pl-10"
+          />
         </div>
-        {items.isLoading ? (
-          <PageSpinner />
-        ) : !items.data?.items.length ? (
+        <div className="mt-3 flex items-end gap-2 sm:gap-3">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:gap-4">
+            <div className="flex min-w-0 items-end gap-1.5 sm:gap-3">
+              <span className="mb-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-ink min-[400px]:flex">
+                <Tag className="h-[18px] w-[18px]" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <label htmlFor="iv-cat" className="mb-1 block text-[13px] text-ink sm:text-sm">
+                  Category
+                </label>
+                <Select
+                  id="iv-cat"
+                  value={categoryId}
+                  onChange={(e) => {
+                    setCategoryId(e.target.value);
+                    setPage(1);
+                  }}
+                  className="!py-1.5 sm:!py-2"
+                >
+                  <option value="">All</option>
+                  {categories.data?.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div className="flex min-w-0 items-end gap-1.5 sm:gap-3">
+              <span className="mb-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-ink min-[400px]:flex">
+                <Activity className="h-[18px] w-[18px]" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <label htmlFor="iv-cond" className="mb-1 block text-[13px] text-ink sm:text-sm">
+                  Condition
+                </label>
+                <Select
+                  id="iv-cond"
+                  value={conditionStatus}
+                  onChange={(e) => {
+                    setCondition(e.target.value as ItemCondition | '');
+                    setPage(1);
+                  }}
+                  className="!py-1.5 sm:!py-2"
+                >
+                  <option value="">All</option>
+                  {ITEM_CONDITIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {ITEM_CONDITION_LABELS[c]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          </div>
+          <div className="mb-0.5">
+            <ViewToggle view={view} onChange={setView} />
+          </div>
+        </div>
+      </Card>
+      {items.isLoading ? (
+        <PageSpinner />
+      ) : !items.data?.items.length ? (
+        <Card>
           <EmptyState
+            icon={Boxes}
             title="No items"
             description={
               categories.data?.length
@@ -205,58 +213,28 @@ export function InventoryPage() {
                 : 'Add a category first (e.g. Furniture, IT equipment).'
             }
           />
-        ) : (
-          <>
-            <table className="min-w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <Th>Asset code</Th>
-                  <Th>Item</Th>
-                  <Th right>Qty</Th>
-                  <Th>Location</Th>
-                  <Th>Condition</Th>
-                  <Th right>Cost</Th>
-                  <Th />
-                </tr>
-              </thead>
-              <tbody className={tbodyClass}>
-                {items.data.items.map((i) => (
-                  <tr key={i.id}>
-                    <Td className="font-mono text-xs">{i.assetCode}</Td>
-                    <Td>
-                      <div className="font-medium text-ink">{i.name}</div>
-                      <div className="text-xs text-ink-muted">
-                        {i.category.name}
-                        {i.purchaseDate && ` · bought ${formatDate(i.purchaseDate)}`}
-                      </div>
-                    </Td>
-                    <Td right>
-                      {i.quantity} {i.unit}
-                    </Td>
-                    <Td>{i.location ?? '—'}</Td>
-                    <Td>
-                      <Badge tone={CONDITION_TONE[i.conditionStatus]}>
-                        {ITEM_CONDITION_LABELS[i.conditionStatus]}
-                      </Badge>
-                    </Td>
-                    <Td right>{i.purchaseCost === null ? '—' : formatRupees(i.purchaseCost)}</Td>
-                    <Td right>
-                      {manage && (
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => setEditing(i)}>
-                            Edit
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => onDelete(i)}>
-                            Delete
-                          </Button>
-                        </div>
-                      )}
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        </Card>
+      ) : (
+        <>
+          <ul
+            aria-label="Items"
+            className={
+              view === 'grid' ? 'grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3' : 'space-y-2.5'
+            }
+          >
+            {items.data.items.map((i) => (
+              <InventoryItemCard
+                key={i.id}
+                item={i}
+                grid={view === 'grid'}
+                onEdit={manage ? () => setEditing(i) : undefined}
+                onDelete={manage ? () => onDelete(i) : undefined}
+              />
+            ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
             <Pagination
+              className="py-3.5"
               page={items.data.page}
               totalPages={items.data.totalPages}
               total={items.data.total}
@@ -264,9 +242,9 @@ export function InventoryPage() {
               pageSize={pageSize}
               onPageSizeChange={setPageSize}
             />
-          </>
-        )}
-      </Card>
+          </Card>
+        </>
+      )}
       {editing && (
         <ItemModal item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}

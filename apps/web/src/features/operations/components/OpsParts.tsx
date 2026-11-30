@@ -1,5 +1,5 @@
 import type { StudentListItem } from '@school/shared';
-import { Search, X } from 'lucide-react';
+import { Search, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Input } from '@/components/ui';
 import { useStudents } from '@/features/admin/people-api';
@@ -29,12 +29,16 @@ export function StudentFinder({
   onChange,
   error,
   includeLeft = false,
+  required = false,
+  placeholder = 'Name, admission number or parent phone',
 }: {
   id: string;
   label?: string;
   value: StudentListItem | null;
   onChange: (s: StudentListItem | null) => void;
   error?: string;
+  required?: boolean;
+  placeholder?: string;
   /** Also list students who have left (for TCs and character certificates). */
   includeLeft?: boolean;
 }) {
@@ -47,7 +51,7 @@ export function StudentFinder({
   });
   if (value)
     return (
-      <Field label={label} htmlFor={id} error={error}>
+      <Field label={label} htmlFor={id} error={error} required={required}>
         <div className="flex items-center justify-between gap-3 rounded-md border border-gray-300 bg-surface px-3 py-2 text-sm">
           <div>
             <div className="font-medium text-ink">{value.fullName}</div>
@@ -70,19 +74,19 @@ export function StudentFinder({
       </Field>
     );
   return (
-    <Field label={label} htmlFor={id} error={error}>
+    <Field label={label} htmlFor={id} error={error} required={required}>
       <div className="relative">
         <Search
-          className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted"
+          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
           aria-hidden="true"
         />
         <Input
           id={id}
           type="search"
-          className="pl-9"
+          className="!pl-10"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Name, admission number or parent phone"
+          placeholder={placeholder}
         />
       </div>
       {debounced && (
@@ -111,5 +115,39 @@ export function StudentFinder({
         </ul>
       )}
     </Field>
+  );
+}
+
+/** Operations page title: icon tile, title with the gold underline, description and actions. */
+export function OpsPageHeader({
+  icon: Icon,
+  title,
+  description,
+  actions,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-3 sm:mb-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+          <Icon className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            {title}
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+      <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">{description}</p>
+      {actions && <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">{actions}</div>}
+    </div>
   );
 }

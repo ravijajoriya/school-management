@@ -381,6 +381,8 @@ export type UpdateMeetingInput = z.infer<typeof updateMeetingSchema>;
 
 export const listMeetingsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(MEETING_STATUSES).optional(),
+  /** Student, parent or teacher name (every word must match one of them). */
+  search: z.string().trim().max(100).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
 });

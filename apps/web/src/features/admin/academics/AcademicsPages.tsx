@@ -8,7 +8,16 @@ import {
   type SubjectItem,
   type SubjectType,
 } from '@school/shared';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  CircleCheck,
+  Copy,
+  GraduationCap,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Alert,
@@ -47,8 +56,29 @@ import {
 } from '../people-api';
 import { YearPicker } from '../components/YearPicker';
 import { useConfirm } from '@/lib/dialogs';
+import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 
-const YEAR_TONE = { DRAFT: 'gray', ACTIVE: 'green', CLOSED: 'navy' } as const;
+const YEAR_LOOK = {
+  ACTIVE: {
+    border: 'border-green-400/70',
+    band: 'bg-gradient-to-b from-green-50 to-white',
+    tile: 'bg-green-100 text-green-700',
+    pill: 'bg-green-100 text-green-800',
+  },
+  DRAFT: {
+    border: 'border-gray-200/80',
+    band: 'bg-gradient-to-b from-blue-50/70 to-white',
+    tile: 'bg-blue-50 text-blue-700',
+    pill: 'bg-blue-100 text-blue-800',
+  },
+  CLOSED: {
+    border: 'border-gray-200/80',
+    band: '',
+    tile: 'bg-gray-100 text-ink-muted',
+    pill: 'bg-gray-100 text-ink-muted',
+  },
+} as const;
+const YEAR_STATUS_LABEL = { DRAFT: 'Draft', ACTIVE: 'Current', CLOSED: 'Closed' } as const;
 
 function NoYears() {
   return (
@@ -108,65 +138,111 @@ export function AcademicYearsPage() {
   };
 
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={GraduationCap}
         title="Academic Years"
         description="One year is current at a time. Closed years stay available for history but can no longer be changed."
-        actions={manage && <Button onClick={() => setEditing('new')}>New academic year</Button>}
+        actions={
+          manage && (
+            <Button onClick={() => setEditing('new')} className="min-w-[13rem]">
+              <Plus className="h-4 w-4" aria-hidden="true" /> New academic year
+            </Button>
+          )
+        }
       />
       {error && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert>{error}</Alert>
         </div>
       )}
-      <Card>
-        {years.isLoading ? (
-          <PageSpinner />
-        ) : !years.data?.length ? (
+      {years.isLoading ? (
+        <PageSpinner />
+      ) : !years.data?.length ? (
+        <Card>
           <EmptyState
+            icon={GraduationCap}
             title="No academic years"
             description="Create the current academic year to get started."
           />
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {years.data.map((y) => (
-              <li key={y.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div>
-                  <p className="font-semibold text-ink">
-                    {y.name}{' '}
-                    <Badge tone={YEAR_TONE[y.status]}>
-                      {y.isActive ? 'Current' : y.status.toLowerCase()}
-                    </Badge>
-                  </p>
-                  <p className="text-sm text-ink-muted">
-                    {formatDate(y.startDate)} – {formatDate(y.endDate)} · {y.sectionCount} sections
-                    · {y.enrolmentCount} enrolments
-                  </p>
-                </div>
-                {manage && (
-                  <div className="flex gap-2">
-                    {y.status !== 'CLOSED' && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(y)}>
-                        Edit
-                      </Button>
-                    )}
-                    {y.status !== 'CLOSED' && y.sectionCount === 0 && (
-                      <Button size="sm" variant="secondary" onClick={() => setCopying(y)}>
-                        Copy structure…
-                      </Button>
-                    )}
-                    {y.status === 'DRAFT' && (
-                      <Button size="sm" onClick={() => onActivate(y)} loading={activate.isPending}>
-                        Make current
-                      </Button>
-                    )}
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Academic years">
+          {years.data.map((y) => {
+            const look = YEAR_LOOK[y.isActive ? 'ACTIVE' : y.status];
+            return (
+              <li
+                key={y.id}
+                className={`overflow-hidden rounded-xl border bg-white shadow-sm shadow-gray-200/50 ${look.border}`}
+              >
+                <div className={`flex items-start gap-3 p-3.5 sm:p-4 ${look.band}`}>
+                  <span
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${look.tile}`}
+                  >
+                    <CalendarDays className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[20px] font-bold leading-tight text-brand-navy">
+                      {y.name.replace(/-/g, ' – ')}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${look.pill}`}
+                      >
+                        {y.isActive ? 'Current' : YEAR_STATUS_LABEL[y.status]}
+                      </span>
+                    </h2>
+                    <p className="mt-1 flex items-center gap-1.5 text-[13.5px] text-ink-muted">
+                      <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {formatDate(y.startDate)} – {formatDate(y.endDate)}
+                    </p>
                   </div>
-                )}
+                </div>
+                <div className="px-3.5 pb-3.5 sm:px-4 sm:pb-4">
+                  <div className="grid grid-cols-2 border-t border-gray-100 pt-3">
+                    <div className="flex items-center gap-3">
+                      <Users className="h-6 w-6 shrink-0 text-ink-muted" aria-hidden="true" />
+                      <div>
+                        <p className="text-[18px] font-bold leading-tight text-brand-navy">
+                          {y.sectionCount}
+                        </p>
+                        <p className="text-[13px] text-ink-muted">Sections</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 border-l border-gray-200 pl-4">
+                      <GraduationCap
+                        className="h-6 w-6 shrink-0 text-ink-muted"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <p className="text-[18px] font-bold leading-tight text-brand-navy">
+                          {y.enrolmentCount}
+                        </p>
+                        <p className="text-[13px] text-ink-muted">Enrolments</p>
+                      </div>
+                    </div>
+                  </div>
+                  {manage && y.status !== 'CLOSED' && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={() => setEditing(y)}>
+                        <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                      </Button>
+                      {y.sectionCount === 0 && (
+                        <Button variant="secondary" onClick={() => setCopying(y)}>
+                          <Copy className="h-4 w-4" aria-hidden="true" /> Copy structure…
+                        </Button>
+                      )}
+                      {y.status === 'DRAFT' && (
+                        <Button onClick={() => onActivate(y)} loading={activate.isPending}>
+                          <CircleCheck className="h-4 w-4" aria-hidden="true" /> Make current
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+            );
+          })}
+        </ul>
+      )}
       {editing && (
         <YearEditor
           item={editing === 'new' ? null : editing}

@@ -6,10 +6,42 @@ import {
   type ComponentType,
   type PayrollRecordItem,
   type PayrollRunItem,
+  type PayrollRunListItem,
   type PayrollStatus,
   type SalaryComponentItem,
 } from '@school/shared';
-import { ArrowLeft, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Calculator,
+  Check,
+  CalendarDays,
+  Car,
+  ChevronRight,
+  CircleCheck,
+  Coins,
+  HandCoins,
+  HeartPulse,
+  History,
+  House,
+  Layers,
+  Pencil,
+  PencilLine,
+  Percent,
+  Play,
+  Plus,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Umbrella,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -24,13 +56,15 @@ import {
   Modal,
   PageHeader,
   PageSpinner,
+  Pagination,
   Select,
 } from '@/components/ui';
 import { useEmployeeOptions } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, formatDateTime, todayIso } from '@/lib/format';
-import { Td, Th } from '../components/OpsParts';
+import { OpsPageHeader, Td, Th } from '../components/OpsParts';
+import { StaffPayCard } from '../components/PayrollRunParts';
 import { monthName, tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useMyPayslips,
@@ -43,6 +77,7 @@ import {
 } from '../operations-api';
 import { ExportButtons } from '@/features/reports/components/ExportButtons';
 import { useConfirm, usePrompt } from '@/lib/dialogs';
+import { useRowPages } from '@/lib/use-row-pages';
 
 const STATUS_TONE: Record<PayrollStatus, 'amber' | 'navy' | 'green'> = {
   DRAFT: 'amber',
@@ -71,31 +106,42 @@ export function PayrollRunsPage() {
   };
   return (
     <div className="max-w-4xl">
-      <PageHeader
+      <OpsPageHeader
+        icon={Wallet}
         title="Payroll"
         description="Monthly salaries. Each month starts from the previous month's amounts; edit what changed, approve, then mark as paid."
         actions={
           <Link
             to="/admin/payroll/components"
-            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-ink hover:bg-gray-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-[15px] font-medium text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy sm:text-sm"
           >
-            Salary components
+            <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" /> Salary components
           </Link>
         }
       />
       {manage && (
-        <Card className="mb-4 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Month" htmlFor="pr-month">
-              <Input
-                id="pr-month"
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-              />
-            </Field>
-            <Button onClick={create} loading={action.isPending} disabled={!month}>
-              Prepare payroll
+        <Card className="mb-3 p-3.5 sm:mb-4 sm:p-5">
+          <label
+            htmlFor="pr-month"
+            className="mb-2 flex items-center gap-2.5 text-[15px] font-medium text-ink"
+          >
+            <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" /> Payroll month
+          </label>
+          <div className="flex gap-2.5 sm:gap-3">
+            <Input
+              id="pr-month"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="relative min-w-0 flex-1 sm:max-w-xs [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+            />
+            <Button
+              onClick={create}
+              loading={action.isPending}
+              disabled={!month}
+              className="shrink-0"
+            >
+              <Play className="h-4 w-4" aria-hidden="true" /> Prepare payroll
             </Button>
           </div>
           {error && (
@@ -105,44 +151,67 @@ export function PayrollRunsPage() {
           )}
         </Card>
       )}
-      <Card>
+      <section
+        aria-labelledby="pr-history"
+        className="rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 sm:p-5"
+      >
+        <h2
+          id="pr-history"
+          className="mb-3 flex items-center gap-2.5 text-[17px] font-bold text-brand-navy"
+        >
+          <History className="h-[22px] w-[22px] shrink-0 text-amber-500" aria-hidden="true" />
+          Payroll history
+        </h2>
         {runs.isLoading ? (
           <PageSpinner />
         ) : !runs.data?.length ? (
-          <EmptyState title="No payroll yet" />
+          <EmptyState icon={Wallet} title="No payroll yet" />
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Month</Th>
-                <Th right>Staff</Th>
-                <Th right>Net pay</Th>
-                <Th>Status</Th>
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {runs.data.map((r) => (
-                <tr key={r.id}>
-                  <Td>
-                    <Link
-                      to={`/admin/payroll/${r.id}`}
-                      className="font-medium text-brand-navy hover:underline"
-                    >
-                      {monthName(r.month)}
-                    </Link>
-                  </Td>
-                  <Td right>{r.employees}</Td>
-                  <Td right>{formatRupees(r.net)}</Td>
-                  <Td>
-                    <Badge tone={STATUS_TONE[r.status]}>{PAYROLL_STATUS_LABELS[r.status]}</Badge>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="space-y-2.5" aria-label="Payroll months">
+            {runs.data.map((r) => (
+              <PayrollRunRow key={r.id} run={r} />
+            ))}
+          </ul>
         )}
-      </Card>
+      </section>
     </div>
+  );
+}
+
+const RUN_LOOK: Record<PayrollStatus, [typeof Wallet, string]> = {
+  DRAFT: [PencilLine, 'bg-amber-100 text-amber-800'],
+  APPROVED: [BadgeCheck, 'bg-blue-100 text-blue-800'],
+  PAID: [CircleCheck, 'bg-green-100 text-green-800'],
+};
+
+/** One payroll month: staff count, net pay and status; opens the month. */
+function PayrollRunRow({ run: r }: { run: PayrollRunListItem }) {
+  const [Icon, pill] = RUN_LOOK[r.status];
+  return (
+    <li>
+      <Link
+        to={`/admin/payroll/${r.id}`}
+        className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition-colors hover:border-brand-navy/30 hover:bg-surface sm:p-3.5"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <CalendarDays className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-bold text-brand-navy">{monthName(r.month)}</span>
+          <span className="block text-[13px] text-ink-muted">
+            <span className="whitespace-nowrap">{r.employees} staff</span> ·{' '}
+            <span className="whitespace-nowrap">Net pay {formatRupees(r.net)}</span>
+          </span>
+        </span>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${pill}`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+          {PAYROLL_STATUS_LABELS[r.status]}
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }
 
@@ -158,6 +227,24 @@ export function PayrollRunPage() {
   const [editing, setEditing] = useState<PayrollRecordItem | null>(null);
   const [adding, setAdding] = useState('');
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'name' | 'net-desc' | 'net-asc'>('name');
+  const [sortOpen, setSortOpen] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const shown = (run.data?.records ?? [])
+    .filter(
+      (rec) =>
+        !needle ||
+        `${rec.employee.fullName} ${rec.employee.employeeCode}`.toLowerCase().includes(needle),
+    )
+    .sort((a, b) =>
+      sort === 'name'
+        ? a.employee.fullName.localeCompare(b.employee.fullName)
+        : sort === 'net-desc'
+          ? b.net - a.net
+          : a.net - b.net,
+    );
+  const pages = useRowPages(shown.length);
   if (run.isLoading) return <PageSpinner />;
   if (!run.data) return <Alert>{errorMessages(run.error)[0]}</Alert>;
   const r = run.data;
@@ -175,190 +262,281 @@ export function PayrollRunPage() {
     }
   };
   const missing = staff.data?.filter((s) => !r.records.some((x) => x.employee.id === s.id)) ?? [];
+  const removeRecord = async (rec: PayrollRecordItem) => {
+    if (
+      await confirm({
+        title: `Remove ${rec.employee.fullName} from this payroll?`,
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      })
+    )
+      void doAction({ kind: 'remove', runId: r.id, recordId: rec.id }, 'Removed.');
+  };
+  const [StatusIcon, statusPill] = RUN_LOOK[r.status];
   return (
-    <div className="max-w-6xl">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link
-          to="/admin/payroll"
-          className="inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Payroll
-        </Link>
-        <div className="flex flex-wrap gap-2">
-          <ExportButtons report="payroll-register" params={{ runId: r.id }} />
-          <Button variant="secondary" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden="true" /> Print register
+    <div className="max-w-5xl">
+      <Link
+        to="/admin/payroll"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4 print:hidden"
+      >
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Payroll
+      </Link>
+      <div className="mb-3 flex items-start gap-3 sm:mb-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-14 sm:w-14 print:hidden">
+          <Wallet className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            Payroll – {monthName(r.month)}
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12 print:hidden"
+            aria-hidden="true"
+          />
+          <p className="mt-2 text-[13px] leading-snug text-ink-muted sm:text-base">
+            {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · prepared by {r.createdBy}
+            {r.approvedBy ? ` · approved by ${r.approvedBy}` : ''}
+            {r.paidAt ? ` · paid ${formatDateTime(r.paidAt)}` : ''}
+          </p>
+          <span
+            className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${statusPill}`}
+          >
+            <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            {PAYROLL_STATUS_LABELS[r.status]}
+          </span>
+        </div>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2 sm:mb-4 sm:gap-3 print:hidden">
+        <ExportButtons
+          report="payroll-register"
+          params={{ runId: r.id }}
+          size="md"
+          className="contents [&_button]:min-w-[5.5rem]"
+        />
+        <Button variant="secondary" onClick={() => window.print()}>
+          <Printer className="h-4 w-4" aria-hidden="true" /> Print register
+        </Button>
+        {draft && can(PERMISSIONS.PAYROLL_MANAGE) && (
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: 'Delete this draft payroll?',
+                  confirmLabel: 'Delete',
+                  tone: 'danger',
+                })
+              )
+                void doAction({ kind: 'delete', runId: r.id }, '');
+            }}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete draft
           </Button>
-          {draft && can(PERMISSIONS.PAYROLL_MANAGE) && (
+        )}
+        {approve && draft && (
+          <Button
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: `Approve payroll for ${monthName(r.month)}?`,
+                  message: `It can no longer be edited unless reopened.`,
+                  confirmLabel: 'Approve',
+                })
+              )
+                void doAction(
+                  { kind: 'approve', runId: r.id },
+                  'Payroll approved. Staff can now see their payslips.',
+                );
+            }}
+          >
+            <Check className="h-4 w-4" aria-hidden="true" /> Approve
+          </Button>
+        )}
+        {approve && r.status === 'APPROVED' && (
+          <>
             <Button
               variant="secondary"
               onClick={async () => {
-                if (
-                  await confirm({
-                    title: 'Delete this draft payroll?',
-                    confirmLabel: 'Delete',
-                    tone: 'danger',
-                  })
-                )
-                  void doAction({ kind: 'delete', runId: r.id }, '');
+                const reason = await prompt({
+                  title: 'Reopen payroll',
+                  message:
+                    'The month goes back to draft so entries can be corrected. Staff stop seeing these payslips until it is approved again.',
+                  label: 'Reason for reopening',
+                  confirmLabel: 'Reopen',
+                });
+                if (reason)
+                  void doAction(
+                    { kind: 'reopen', runId: r.id, reason },
+                    'Payroll reopened for changes.',
+                  );
               }}
             >
-              Delete draft
+              <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reopen
             </Button>
-          )}
-          {approve && draft && (
             <Button
               onClick={async () => {
                 if (
                   await confirm({
-                    title: `Approve payroll for ${monthName(r.month)}?`,
-                    message: `It can no longer be edited unless reopened.`,
-                    confirmLabel: 'Approve',
+                    title: 'Mark as paid?',
+                    message: 'A paid payroll is final.',
+                    confirmLabel: 'Mark as paid',
                   })
                 )
-                  void doAction(
-                    { kind: 'approve', runId: r.id },
-                    'Payroll approved. Staff can now see their payslips.',
-                  );
+                  void doAction({ kind: 'pay', runId: r.id }, 'Payroll marked as paid.');
               }}
             >
-              Approve
+              <BadgeCheck className="h-4 w-4" aria-hidden="true" /> Mark as paid
             </Button>
-          )}
-          {approve && r.status === 'APPROVED' && (
-            <>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  const reason = await prompt({
-                    title: 'Reopen payroll',
-                    message:
-                      'The month goes back to draft so entries can be corrected. Staff stop seeing these payslips until it is approved again.',
-                    label: 'Reason for reopening',
-                    confirmLabel: 'Reopen',
-                  });
-                  if (reason)
-                    void doAction(
-                      { kind: 'reopen', runId: r.id, reason },
-                      'Payroll reopened for changes.',
-                    );
-                }}
-              >
-                Reopen
-              </Button>
-              <Button
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      title: 'Mark as paid?',
-                      message: 'A paid payroll is final.',
-                      confirmLabel: 'Mark as paid',
-                    })
-                  )
-                    void doAction({ kind: 'pay', runId: r.id }, 'Payroll marked as paid.');
-                }}
-              >
-                Mark as paid
-              </Button>
-            </>
-          )}
-        </div>
+          </>
+        )}
       </div>
-      <PageHeader
-        title={`Payroll — ${monthName(r.month)}`}
-        description={`${formatDate(r.periodStart)} to ${formatDate(r.periodEnd)} · prepared by ${r.createdBy}${r.approvedBy ? ` · approved by ${r.approvedBy}` : ''}${r.paidAt ? ` · paid ${formatDateTime(r.paidAt)}` : ''}`}
-        actions={<Badge tone={STATUS_TONE[r.status]}>{PAYROLL_STATUS_LABELS[r.status]}</Badge>}
-      />
       {message && (
-        <div className="mb-4 print:hidden">
+        <div className="mb-3 print:hidden">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ['Staff', r.totals.employees.toString()],
-          ['Gross', formatRupees(r.totals.gross)],
-          ['Deductions', formatRupees(r.totals.deductions)],
-          ['Net pay', formatRupees(r.totals.net)],
-        ].map(([label, value]) => (
-          <Card key={label} className="p-4">
-            <div className="text-xs uppercase tracking-wide text-ink-muted">{label}</div>
-            <div className="text-xl font-bold text-brand-navy">{value}</div>
-          </Card>
+      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:mb-4 sm:grid-cols-4 sm:gap-3">
+        {(
+          [
+            ['Staff', r.totals.employees.toString(), Users, 'bg-blue-50 text-blue-700'],
+            ['Gross', formatRupees(r.totals.gross), Coins, 'bg-green-50 text-green-700'],
+            ['Deductions', formatRupees(r.totals.deductions), Calculator, 'bg-red-50 text-red-600'],
+            ['Net pay', formatRupees(r.totals.net), HandCoins, 'bg-violet-50 text-violet-700'],
+          ] as const
+        ).map(([label, value, Icon, tone]) => (
+          <div
+            key={label}
+            className="flex min-w-0 items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/40 sm:gap-3 sm:p-4"
+          >
+            <span
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 print:hidden ${tone}`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[12.5px] text-ink-muted">{label}</p>
+              <p className="truncate text-[17px] font-bold text-brand-navy sm:text-xl">{value}</p>
+            </div>
+          </div>
         ))}
       </div>
-      <Card className="overflow-x-auto print:border-0 print:shadow-none">
-        <table data-pin-wide className="min-w-full text-sm">
-          <thead className={theadClass}>
-            <tr>
-              <Th>Staff member</Th>
-              <Th right>Gross</Th>
-              <Th right>Deductions</Th>
-              <Th right>Net pay</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody className={tbodyClass}>
-            {r.records.map((rec) => (
-              <tr key={rec.id}>
-                <Td>
-                  <div className="font-medium text-ink">{rec.employee.fullName}</div>
-                  <div className="text-xs text-ink-muted">
-                    {rec.employee.employeeCode} · {rec.employee.designation}
-                  </div>
-                  <div className="text-xs text-ink-muted">
-                    {rec.lines.map((l) => `${l.name} ${formatRupees(l.amount)}`).join(' · ') ||
-                      'No amounts entered'}
-                  </div>
-                </Td>
-                <Td right>{formatRupees(rec.gross)}</Td>
-                <Td right>{formatRupees(rec.deductions)}</Td>
-                <Td right className="font-semibold">
-                  {formatRupees(rec.net)}
-                </Td>
-                <Td right>
-                  <div className="flex justify-end gap-1 print:hidden">
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(rec)}>
-                        Edit
-                      </Button>
-                    )}
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (
-                            await confirm({
-                              title: `Remove ${rec.employee.fullName} from this payroll?`,
-                              confirmLabel: 'Remove',
-                              tone: 'danger',
-                            })
-                          )
-                            void doAction(
-                              { kind: 'remove', runId: r.id, recordId: rec.id },
-                              'Removed.',
-                            );
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                    <Link
-                      to={`/admin/payroll/payslips/${rec.id}`}
-                      className="rounded-md px-3 py-1.5 text-xs font-medium text-brand-navy hover:bg-brand-gold-light"
-                    >
-                      Payslip
-                    </Link>
-                  </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+        <div className="flex gap-2 sm:gap-3">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                pages.setPage(1);
+              }}
+              placeholder="Name or employee code"
+              aria-label="Search staff by name or employee code"
+              className="!pl-10"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setSortOpen((o) => !o)}
+            aria-expanded={sortOpen}
+            aria-controls="pr-sort"
+            aria-label="Sort"
+            className={`flex h-[42px] w-11 shrink-0 items-center justify-center rounded-lg border bg-white text-ink transition-colors hover:border-brand-navy/40 ${sortOpen ? 'border-brand-navy' : 'border-gray-300'}`}
+          >
+            <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        {sortOpen && (
+          <div id="pr-sort" className="mt-3 sm:max-w-xs">
+            <Field label="Sort by" htmlFor="pr-sort-by">
+              <Select
+                id="pr-sort-by"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as typeof sort);
+                  pages.setPage(1);
+                }}
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="net-desc">Net pay (highest first)</option>
+                <option value="net-asc">Net pay (lowest first)</option>
+              </Select>
+            </Field>
+          </div>
+        )}
       </Card>
+      {shown.length === 0 ? (
+        <Card className="print:hidden">
+          <EmptyState
+            icon={Users}
+            title={r.records.length ? 'No staff match your search' : 'No staff on this payroll'}
+          />
+        </Card>
+      ) : (
+        <div className="print:hidden">
+          <ul className="space-y-2.5" aria-label="Staff pay">
+            {shown
+              .filter((_, i) => pages.onPage(i))
+              .map((rec) => (
+                <StaffPayCard
+                  key={rec.id}
+                  record={rec}
+                  onEdit={manage ? () => setEditing(rec) : undefined}
+                  onRemove={manage ? () => removeRecord(rec) : undefined}
+                />
+              ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
+            <Pagination
+              className="py-3.5"
+              page={pages.page}
+              totalPages={pages.totalPages}
+              total={pages.total}
+              onChange={pages.setPage}
+              pageSize={pages.pageSize}
+              onPageSizeChange={pages.setPageSize}
+            />
+          </Card>
+        </div>
+      )}
+      {/* The printed register: every staff member in a table. */}
+      <table className="hidden min-w-full text-sm print:table">
+        <thead className={theadClass}>
+          <tr>
+            <Th>Staff member</Th>
+            <Th right>Gross</Th>
+            <Th right>Deductions</Th>
+            <Th right>Net pay</Th>
+          </tr>
+        </thead>
+        <tbody className={tbodyClass}>
+          {r.records.map((rec) => (
+            <tr key={rec.id}>
+              <Td>
+                <div className="font-medium text-ink">{rec.employee.fullName}</div>
+                <div className="text-xs text-ink-muted">
+                  {rec.employee.employeeCode} · {rec.employee.designation}
+                </div>
+                <div className="text-xs text-ink-muted">
+                  {rec.lines.map((l) => `${l.name} ${formatRupees(l.amount)}`).join(' · ') ||
+                    'No amounts entered'}
+                </div>
+              </Td>
+              <Td right>{formatRupees(rec.gross)}</Td>
+              <Td right>{formatRupees(rec.deductions)}</Td>
+              <Td right className="font-semibold">
+                {formatRupees(rec.net)}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {manage && missing.length > 0 && (
-        <Card className="mt-4 p-4 print:hidden">
+        <Card className="mt-3 p-3.5 sm:mt-4 sm:p-4 print:hidden">
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Add a staff member" htmlFor="pr-add">
               <Select id="pr-add" value={adding} onChange={(e) => setAdding(e.target.value)}>
@@ -498,51 +676,39 @@ export function SalaryComponentsPage() {
     <div className="max-w-3xl">
       <Link
         to="/admin/payroll"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Payroll
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Payroll
       </Link>
-      <PageHeader
+      <OpsPageHeader
+        icon={Layers}
         title="Salary components"
         description="The earning and deduction heads used on payslips."
-        actions={manage && <Button onClick={() => setEditing('new')}>New component</Button>}
+        actions={
+          manage && (
+            <Button onClick={() => setEditing('new')} className="min-w-[11rem]">
+              <Plus className="h-4 w-4" aria-hidden="true" /> New component
+            </Button>
+          )
+        }
       />
-      <Card>
-        {components.isLoading ? (
-          <PageSpinner />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Name</Th>
-                <Th>Type</Th>
-                <Th>Status</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {components.data?.map((c) => (
-                <tr key={c.id}>
-                  <Td>{c.name}</Td>
-                  <Td>{c.componentType === 'EARNING' ? 'Earning' : 'Deduction'}</Td>
-                  <Td>
-                    <Badge tone={c.isActive ? 'green' : 'gray'}>
-                      {c.isActive ? 'In use' : 'Not in use'}
-                    </Badge>
-                  </Td>
-                  <Td right>
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>
-                        Edit
-                      </Button>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      {components.isLoading ? (
+        <PageSpinner />
+      ) : !components.data?.length ? (
+        <Card>
+          <EmptyState icon={Layers} title="No salary components yet" />
+        </Card>
+      ) : (
+        <ul className="space-y-2" aria-label="Salary components">
+          {components.data.map((c) => (
+            <ComponentRow
+              key={c.id}
+              component={c}
+              onEdit={manage ? () => setEditing(c) : undefined}
+            />
+          ))}
+        </ul>
+      )}
       {editing && (
         <ComponentModal
           component={editing === 'new' ? null : editing}
@@ -550,6 +716,63 @@ export function SalaryComponentsPage() {
         />
       )}
     </div>
+  );
+}
+
+/** An icon and tile colour that suit a salary head (basic, DA, HRA, PF, ESI, tax…). */
+function componentLook(c: SalaryComponentItem): [typeof Wallet, string] {
+  const n = c.name.toLowerCase();
+  if (/basic/.test(n)) return [Wallet, 'bg-blue-50 text-blue-700'];
+  if (/dearness|\bda\b/.test(n)) return [Coins, 'bg-violet-50 text-violet-700'];
+  if (/house|hra|rent/.test(n)) return [House, 'bg-amber-50 text-amber-600'];
+  if (/convey|transport|travel/.test(n)) return [Car, 'bg-sky-50 text-sky-700'];
+  if (/provident|\bpf\b/.test(n)) return [Umbrella, 'bg-violet-50 text-violet-700'];
+  if (/esi|health|medical/.test(n)) return [HeartPulse, 'bg-rose-50 text-rose-600'];
+  if (/professional/.test(n)) return [Percent, 'bg-green-50 text-green-700'];
+  if (/income|tds/.test(n)) return [ReceiptText, 'bg-blue-50 text-blue-700'];
+  if (/leave|lwp|absen/.test(n)) return [CalendarDays, 'bg-amber-50 text-amber-600'];
+  return c.componentType === 'EARNING'
+    ? [TrendingUp, 'bg-green-50 text-green-700']
+    : [TrendingDown, 'bg-red-50 text-red-600'];
+}
+
+/** One salary head: icon, name, earning / deduction, in use or not, and Edit. */
+function ComponentRow({
+  component: c,
+  onEdit,
+}: {
+  component: SalaryComponentItem;
+  onEdit?: () => void;
+}) {
+  const [Icon, tone] = componentLook(c);
+  return (
+    <li className="flex items-center gap-3 rounded-xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/40 sm:p-3.5">
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-bold leading-snug text-brand-navy">{c.name}</span>
+        <span className="block text-[13px] text-ink-muted">
+          {c.componentType === 'EARNING' ? 'Earning' : 'Deduction'}
+        </span>
+      </span>
+      <span className="h-8 w-px shrink-0 bg-gray-200" aria-hidden="true" />
+      <span
+        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${c.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-ink-muted'}`}
+      >
+        {c.isActive ? 'In use' : 'Not in use'}
+      </span>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${c.name}`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink transition-colors hover:bg-blue-50 hover:text-brand-navy"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+    </li>
   );
 }
 

@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Ellipsis,
   EllipsisVertical,
   Filter,
   LayoutGrid,
@@ -202,7 +203,16 @@ export interface RowMenuItem {
 }
 
 /** ⋮ menu for a row or card. The card should carry `has-[[aria-expanded=true]]:z-30`. */
-export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+export function RowMenu({
+  label,
+  items,
+  boxed = false,
+}: {
+  label: string;
+  items: RowMenuItem[];
+  /** A bordered square button with a horizontal ⋯ (card footers). */
+  boxed?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -231,18 +241,26 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
           e.stopPropagation();
           setOpen((o) => !o);
         }}
-        className="flex h-8 w-5 items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100"
+        className={
+          boxed
+            ? 'flex h-10 w-11 items-center justify-center rounded-lg border border-gray-300 bg-white text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy'
+            : 'flex h-8 w-5 items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100'
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
       >
-        <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
+        {boxed ? (
+          <Ellipsis className="h-5 w-5" aria-hidden="true" />
+        ) : (
+          <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
+        )}
       </button>
       {open && (
         <div
           role="menu"
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-0 top-9 z-20 w-48 animate-slide-down overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl shadow-brand-navy/10"
+          className={`absolute right-0 z-20 w-48 ${boxed ? 'top-11' : 'top-9'} animate-slide-down overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl shadow-brand-navy/10`}
         >
           {items.map(({ label: text, icon: Icon, to, href, onSelect, danger }) => {
             const cls = `${itemClass} ${danger ? 'text-red-700 hover:bg-red-50' : ''}`;

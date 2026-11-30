@@ -65,6 +65,29 @@ describe('Admin panel: vehicle crew, service history, student and staff lists (e
       clerk = await employee('Ramesh', 'Accountant');
     });
 
+    it('exports vehicles with their crew, renewal dates and service as CSV', async () => {
+      await api('post', '/transport/vehicles')
+        .send({
+          registrationNumber: 'RJ14 PA 3333',
+          vehicleType: 'Bus',
+          capacity: 40,
+          insuranceExpiry: addDays(today, 200),
+          driverEmployeeId: driver,
+          conductorEmployeeId: conductor,
+        })
+        .expect(201);
+      const csv = await api('get', '/reports/exports/transport-vehicles?format=csv').expect(200);
+      const lines = csv.text
+        .replace(/^\uFEFF/, '')
+        .trim()
+        .split('\r\n');
+      expect(
+        lines.some((l) => l.startsWith('Registration no.,Type,Seats,Status,Routes,Driver')),
+      ).toBe(true);
+      expect(csv.text).toContain('RJ14 PA 3333,Bus,40,Active,,Bhanwar Test');
+      expect(csv.text).toContain('Gopal Test');
+    });
+
     it('requires a driver and conductor with the right designation and a valid licence', async () => {
       const base = { registrationNumber: 'RJ14 PA 1111', vehicleType: 'Bus', capacity: 40 };
       const missing = await api('post', '/transport/vehicles').send(base).expect(400);

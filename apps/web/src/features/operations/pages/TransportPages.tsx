@@ -4,7 +4,6 @@ import {
   formatRupees,
   type CrewMember,
   type CrewOption,
-  type LicenceStatus,
   type RouteItem,
   type StudentListItem,
   type VehicleDetail,
@@ -12,29 +11,36 @@ import {
   type VehicleServiceItem,
 } from '@school/shared';
 import {
+  AlignLeft,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Bus,
   CalendarClock,
-  Gauge,
-  IdCard,
+  CalendarDays,
+  Car,
+  Check,
+  Coins,
+  FileText,
+  History,
   Pencil,
-  Phone,
   Plus,
   Printer,
   Route as RouteIcon,
+  Search,
   ShieldCheck,
   Trash2,
+  Umbrella,
+  UserPlus,
   UserRound,
   Users,
   Wrench,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useId, useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -42,15 +48,25 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
+  Pagination,
   Select,
   Textarea,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, todayIso } from '@/lib/format';
+import { useRowPages } from '@/lib/use-row-pages';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
+import { RiderCard, RouteCard, TransportHeader } from '../components/RouteParts';
+import {
+  CrewPerson,
+  FieldIcon,
+  FormSection,
+  ServiceRow,
+  VehicleCard,
+  VehicleStatusPills,
+} from '../components/VehicleParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useAssignTransport,
@@ -96,20 +112,20 @@ function TransportTabs() {
   return (
     <nav
       aria-label="Transport"
-      className="mb-5 inline-flex gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200 print:hidden"
+      className="mb-3 flex w-full gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200 sm:mb-5 sm:inline-flex sm:w-auto print:hidden"
     >
       {tabs.map((t) => (
         <Link
           key={t.to}
           to={t.to}
           aria-current={t.active ? 'page' : undefined}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-medium transition-colors sm:flex-none sm:px-4 sm:text-sm ${
             t.active
               ? 'bg-brand-navy text-white shadow-sm'
               : 'text-ink-muted hover:bg-brand-gold-light hover:text-brand-navy'
           }`}
         >
-          <t.icon className="h-4 w-4" aria-hidden="true" />
+          <t.icon className="h-[18px] w-[18px] sm:h-4 sm:w-4" aria-hidden="true" />
           {t.label}
         </Link>
       ))}
@@ -132,13 +148,11 @@ export function RoutesPage() {
   const [editing, setEditing] = useState<RouteItem | 'new' | null>(null);
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="Transport"
-        icon={Bus}
+      <TransportHeader
         description="Bus routes, stops and who rides them. Transport fees are billed in Fees (a fee plan or a one-off charge)."
         actions={
           manage && (
-            <Button onClick={() => setEditing('new')}>
+            <Button onClick={() => setEditing('new')} className="min-w-[9.5rem]">
               <Plus className="h-4 w-4" aria-hidden="true" /> New route
             </Button>
           )
@@ -156,57 +170,9 @@ export function RoutesPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
           {routes.data.map((r) => (
-            <Card key={r.id} className="p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-brand-navy">{r.name}</h2>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
-                    <Bus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {r.vehicle ? r.vehicle.registrationNumber : 'No vehicle'}
-                  </p>
-                  {r.vehicle && (
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
-                      <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                      {crewLine(r.vehicle)}
-                    </p>
-                  )}
-                </div>
-                {!r.isActive && <Badge>Inactive</Badge>}
-              </div>
-              <ol className="mt-3 space-y-1 text-sm">
-                {r.stops.map((s) => (
-                  <li key={s.id} className="flex justify-between gap-2">
-                    <span>
-                      {s.sequenceNo}. {s.name}
-                    </span>
-                    <span className="text-xs text-ink-muted">
-                      {s.pickupTime ?? '—'} / {s.dropTime ?? '—'} · {s.students}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-sm">
-                  <strong>{r.students}</strong> student{r.students === 1 ? '' : 's'}
-                  {r.vehicle?.capacity ? ` of ${r.vehicle.capacity} seats` : ''}
-                </span>
-                <div className="flex gap-2">
-                  <Link
-                    to={`/admin/transport/routes/${r.id}`}
-                    className="rounded-md px-3 py-1.5 text-xs font-medium text-brand-navy hover:bg-brand-gold-light"
-                  >
-                    Route sheet
-                  </Link>
-                  {manage && (
-                    <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Card>
+            <RouteCard key={r.id} route={r} onEdit={manage ? () => setEditing(r) : undefined} />
           ))}
         </div>
       )}
@@ -499,6 +465,7 @@ export function TransportStudentsPage() {
   const routes = useRoutes();
   const [routeId, setRouteId] = useState('');
   const list = useTransportAssignments({ routeId: routeId || undefined });
+  const pages = useRowPages(list.data?.length ?? 0);
   const end = useEndTransport();
   const [assigning, setAssigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -521,13 +488,21 @@ export function TransportStudentsPage() {
   };
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="Transport"
+      <TransportHeader
         description="Students currently using school transport."
         actions={
           <>
-            <ExportButtons report="transport-riders" params={{ routeId: routeId || undefined }} />
-            {manage && <Button onClick={() => setAssigning(true)}>Assign student</Button>}
+            <ExportButtons
+              report="transport-riders"
+              params={{ routeId: routeId || undefined }}
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
+            {manage && (
+              <Button onClick={() => setAssigning(true)}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" /> Assign student
+              </Button>
+            )}
           </>
         }
       />
@@ -537,71 +512,65 @@ export function TransportStudentsPage() {
           <Alert>{error}</Alert>
         </div>
       )}
-      <Card>
-        <div className="border-b border-gray-100 p-4">
-          <Field label="Route" htmlFor="ts-route">
-            <Select
-              id="ts-route"
-              value={routeId}
-              onChange={(e) => setRouteId(e.target.value)}
-              className="max-w-xs"
-            >
-              <option value="">All routes</option>
-              {routes.data?.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      <Card className="mb-3 p-3.5 sm:mb-4 sm:p-4">
+        <label htmlFor="ts-route" className="mb-1.5 block text-[14px] font-medium text-ink">
+          Route
+        </label>
+        <div className="relative sm:max-w-sm">
+          <Bus
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Select
+            id="ts-route"
+            value={routeId}
+            onChange={(e) => {
+              setRouteId(e.target.value);
+              pages.setPage(1);
+            }}
+            className="!pl-10"
+          >
+            <option value="">All routes</option>
+            {routes.data?.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.length ? (
-          <EmptyState title="No students assigned" />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Student</Th>
-                <Th>Route / stop</Th>
-                <Th>From</Th>
-                <Th>Until</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {list.data.map((a) => (
-                <tr key={a.id}>
-                  <Td>
-                    <div className="font-medium text-ink">{a.student.fullName}</div>
-                    <div className="text-xs text-ink-muted">
-                      {a.student.className} – {a.student.sectionName} · {a.student.admissionNumber}
-                    </div>
-                  </Td>
-                  <Td>
-                    {a.route.name}
-                    {a.stop && <div className="text-xs text-ink-muted">{a.stop.name}</div>}
-                  </Td>
-                  <Td>{formatDate(a.startDate)}</Td>
-                  <Td>{a.endDate ? formatDate(a.endDate) : 'Ongoing'}</Td>
-                  <Td right>
-                    {manage && !a.endDate && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onEnd(a.id, a.student.fullName)}
-                      >
-                        End
-                      </Button>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </Card>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !list.data?.length ? (
+        <Card>
+          <EmptyState icon={Users} title="No students assigned" />
+        </Card>
+      ) : (
+        <>
+          <ul className="grid gap-3 lg:grid-cols-2" aria-label="Students on transport">
+            {list.data
+              .filter((_, i) => pages.onPage(i))
+              .map((a) => (
+                <RiderCard
+                  key={a.id}
+                  rider={a}
+                  onEnd={manage && !a.endDate ? () => onEnd(a.id, a.student.fullName) : undefined}
+                />
+              ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
+            <Pagination
+              className="py-3.5"
+              page={pages.page}
+              totalPages={pages.totalPages}
+              total={pages.total}
+              onChange={pages.setPage}
+              pageSize={pages.pageSize}
+              onPageSizeChange={pages.setPageSize}
+            />
+          </Card>
+        </>
+      )}
       {assigning && <AssignModal routes={routes.data ?? []} onClose={() => setAssigning(false)} />}
     </div>
   );
@@ -714,154 +683,82 @@ function AssignModal({ routes, onClose }: { routes: RouteItem[]; onClose: () => 
 
 // --- Vehicles --------------------------------------------------------------------------------
 
-const LICENCE_BADGE: Record<LicenceStatus, { tone: 'green' | 'amber' | 'red'; label: string }> = {
-  OK: { tone: 'green', label: 'Licence valid' },
-  EXPIRING: { tone: 'amber', label: 'Licence expiring' },
-  EXPIRED: { tone: 'red', label: 'Licence expired' },
-  MISSING: { tone: 'red', label: 'No licence on record' },
-};
-
-function VehicleAlerts({ v }: { v: VehicleItem }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      <Badge tone={v.status === 'ACTIVE' ? 'green' : 'gray'}>
-        {v.status === 'ACTIVE' ? 'Active' : 'Inactive'}
-      </Badge>
-      {v.crewMissing && <Badge tone="red">Crew missing</Badge>}
-      {v.driver && v.driver.licenceStatus !== 'OK' && v.status === 'ACTIVE' && (
-        <Badge tone={LICENCE_BADGE[v.driver.licenceStatus].tone}>
-          {LICENCE_BADGE[v.driver.licenceStatus].label}
-        </Badge>
-      )}
-      {v.documentsDue && <Badge tone="amber">Renewal due</Badge>}
-      {v.serviceDue && <Badge tone="amber">Service due</Badge>}
-    </div>
-  );
-}
-
 export function VehiclesPage() {
-  const navigate = useNavigate();
   const { can } = useAuth();
   const manage = can(PERMISSIONS.TRANSPORT_MANAGE);
   const vehicles = useVehicles();
   const [editing, setEditing] = useState<VehicleItem | 'new' | null>(null);
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase().replace(/\s+/g, '');
+  const list = (vehicles.data ?? []).filter(
+    (v) =>
+      !needle ||
+      [v.registrationNumber, v.vehicleType, v.driver?.fullName, v.conductor?.fullName]
+        .filter(Boolean)
+        .join('|')
+        .toLowerCase()
+        .replace(/\s+/g, '')
+        .includes(needle),
+  );
   return (
     <div className="max-w-6xl">
-      <PageHeader
-        title="Transport"
-        icon={Bus}
+      <TransportHeader
         description="School buses and vans with their driver and conductor, renewal dates and service history."
         actions={
-          manage && (
-            <Button onClick={() => setEditing('new')}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> New vehicle
-            </Button>
-          )
+          <>
+            <ExportButtons
+              report="transport-vehicles"
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
+            {manage && (
+              <Button onClick={() => setEditing('new')} className="ml-auto sm:ml-0">
+                <Plus className="h-4 w-4" aria-hidden="true" /> New vehicle
+              </Button>
+            )}
+          </>
         }
       />
       <TransportTabs />
-      <Card className="overflow-x-auto">
-        {vehicles.isLoading ? (
-          <PageSpinner />
-        ) : !vehicles.data?.length ? (
+      {vehicles.isLoading ? (
+        <PageSpinner />
+      ) : !vehicles.data?.length ? (
+        <Card>
           <EmptyState icon={Bus} title="No vehicles yet" />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Vehicle</Th>
-                <Th>Driver</Th>
-                <Th>Conductor</Th>
-                <Th>Next service</Th>
-                <Th>Insurance / permit</Th>
-                <Th>Status</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {vehicles.data.map((v) => (
-                <tr
+        </Card>
+      ) : (
+        <>
+          <div className="relative mb-3 sm:mb-4 sm:max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search vehicle, driver or number"
+              aria-label="Search vehicle, driver or number"
+              className="!pl-10"
+            />
+          </div>
+          {list.length === 0 ? (
+            <Card>
+              <EmptyState icon={Bus} title="No vehicle matches your search" />
+            </Card>
+          ) : (
+            <ul className="grid gap-3 lg:grid-cols-2" aria-label="Vehicles">
+              {list.map((v) => (
+                <VehicleCard
                   key={v.id}
-                  className="cursor-pointer hover:bg-surface/60"
-                  onClick={() => navigate(`/admin/transport/vehicles/${v.id}`)}
-                >
-                  <Td>
-                    <Link
-                      to={`/admin/transport/vehicles/${v.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="whitespace-nowrap font-mono font-medium text-brand-navy hover:underline"
-                    >
-                      {v.registrationNumber}
-                    </Link>
-                    <div className="text-xs text-ink-muted">
-                      {[v.vehicleType, v.capacity ? `${v.capacity} seats` : null]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
-                    </div>
-                  </Td>
-                  <Td>
-                    {v.driver ? (
-                      <>
-                        <div className="text-ink">{v.driver.fullName}</div>
-                        <div className="text-xs text-ink-muted">{v.driver.phone ?? '—'}</div>
-                      </>
-                    ) : (
-                      <span className="text-red-700">Not set</span>
-                    )}
-                  </Td>
-                  <Td>
-                    {v.conductor ? (
-                      <>
-                        <div className="text-ink">{v.conductor.fullName}</div>
-                        <div className="text-xs text-ink-muted">{v.conductor.phone ?? '—'}</div>
-                      </>
-                    ) : (
-                      <span className="text-red-700">Not set</span>
-                    )}
-                  </Td>
-                  <Td>
-                    {v.nextServiceKm || v.nextServiceDate ? (
-                      <>
-                        {v.nextServiceKm && (
-                          <div className="whitespace-nowrap">At {km(v.nextServiceKm)}</div>
-                        )}
-                        {v.nextServiceDate && (
-                          <div className="whitespace-nowrap text-xs text-ink-muted">
-                            By {formatDate(v.nextServiceDate)}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-ink-muted">No record</span>
-                    )}
-                  </Td>
-                  <Td>
-                    <div>{formatDate(v.insuranceExpiry)}</div>
-                    <div className="text-xs text-ink-muted">{formatDate(v.permitExpiry)}</div>
-                  </Td>
-                  <Td>
-                    <VehicleAlerts v={v} />
-                  </Td>
-                  <Td right>
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditing(v);
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                      </Button>
-                    )}
-                  </Td>
-                </tr>
+                  vehicle={v}
+                  onEdit={manage ? () => setEditing(v) : undefined}
+                />
               ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+            </ul>
+          )}
+        </>
+      )}
       {editing && (
         <VehicleModal
           vehicle={editing === 'new' ? null : editing}
@@ -913,24 +810,36 @@ function CrewSelect({
       ]
         .filter(Boolean)
         .join(' · ')
-    : `Staff with the designation ${driver ? 'Driver' : 'Conductor'}`;
+    : undefined;
   return (
     <Field label={label} htmlFor={id} error={error} hint={hint} required={required}>
-      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} invalid={!!error}>
-        <option value="">Choose…</option>
-        {options?.map((o) => {
-          const block = crewBlock(o, vehicleId, driver);
-          return (
-            <option key={o.id} value={o.id} disabled={!!block && o.id !== value}>
-              {o.fullName}
-              {block ? ` (${block})` : ''}
-            </option>
-          );
-        })}
-      </Select>
+      <FieldIcon lead={<UserRound className="h-5 w-5" aria-hidden="true" />}>
+        <Select
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          invalid={!!error}
+          className={`!pl-10 [&>option]:text-ink ${value ? '' : 'text-ink-muted'}`}
+        >
+          <option value="">Choose {driver ? 'driver' : 'conductor'}</option>
+          {options?.map((o) => {
+            const block = crewBlock(o, vehicleId, driver);
+            return (
+              <option key={o.id} value={o.id} disabled={!!block && o.id !== value}>
+                {o.fullName}
+                {block ? ` (${block})` : ''}
+              </option>
+            );
+          })}
+        </Select>
+      </FieldIcon>
     </Field>
   );
 }
+
+const VEHICLE_TYPES = ['Bus', 'Mini bus', 'Van', 'Car'];
+const dateInput =
+  '!pl-9 !pr-2 sm:!pl-10 sm:!pr-3 relative [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0';
 
 function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClose: () => void }) {
   const save = useSaveVehicle();
@@ -952,6 +861,12 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
   const active = form.status === 'ACTIVE';
   const noCrewStaff =
     crew.data && (!crew.data.drivers.length || !crew.data.conductors.length) ? true : false;
+  // Keep a type typed on an older record selectable.
+  const types =
+    form.vehicleType && !VEHICLE_TYPES.includes(form.vehicleType)
+      ? [...VEHICLE_TYPES, form.vehicleType]
+      : VEHICLE_TYPES;
+  const calendar = <CalendarDays className="h-[18px] w-[18px] sm:h-5 sm:w-5" aria-hidden="true" />;
   const submit = async () => {
     errs.reset();
     try {
@@ -966,68 +881,113 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
       open
       size="lg"
       icon={Bus}
+      tone="blue"
       onClose={onClose}
       title={vehicle ? `Edit ${vehicle.registrationNumber}` : 'New vehicle'}
       description="An active vehicle needs a driver and a conductor."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={save.isPending}>
-            Save vehicle
+          <Button onClick={submit} loading={save.isPending} className="flex-[2] sm:flex-none">
+            <Check className="h-4 w-4" aria-hidden="true" /> Save vehicle
           </Button>
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         {errs.general && <Alert>{errs.general}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Registration number"
-            htmlFor="vh-reg"
-            error={errs.fields.registrationNumber}
-            required
-          >
-            <Input
-              id="vh-reg"
-              value={form.registrationNumber}
-              onChange={set('registrationNumber')}
-              placeholder="RJ 14 PA 1234"
-            />
-          </Field>
-          <Field label="Type" htmlFor="vh-type">
-            <Input
-              id="vh-type"
-              value={form.vehicleType}
-              onChange={set('vehicleType')}
-              placeholder="Bus / Van"
-            />
-          </Field>
-          <Field label="Seats" htmlFor="vh-cap" error={errs.fields.capacity}>
-            <Input
-              id="vh-cap"
-              type="number"
-              min={1}
-              value={form.capacity}
-              onChange={set('capacity')}
-            />
-          </Field>
-          <Field label="Status" htmlFor="vh-status">
-            <Select id="vh-status" value={form.status} onChange={set('status')}>
-              {VEHICLE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s === 'ACTIVE' ? 'Active' : 'Inactive'}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        <FormSection icon={Bus} title="Vehicle details">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="col-span-2">
+              <Field
+                label="Registration number"
+                htmlFor="vh-reg"
+                error={errs.fields.registrationNumber}
+                required
+              >
+                <FieldIcon
+                  lead={
+                    <span
+                      className="rounded border border-ink px-1 text-[10px] font-bold leading-4"
+                      aria-hidden="true"
+                    >
+                      IND
+                    </span>
+                  }
+                >
+                  <Input
+                    id="vh-reg"
+                    value={form.registrationNumber}
+                    onChange={set('registrationNumber')}
+                    placeholder="RJ 14 PA 1234"
+                    autoCapitalize="characters"
+                    className="!pl-14"
+                  />
+                </FieldIcon>
+              </Field>
+            </div>
+            <Field label="Type" htmlFor="vh-type" error={errs.fields.vehicleType}>
+              <FieldIcon lead={<Bus className="h-5 w-5" aria-hidden="true" />}>
+                <Select
+                  id="vh-type"
+                  value={form.vehicleType}
+                  onChange={set('vehicleType')}
+                  className={`!pl-10 [&>option]:text-ink ${form.vehicleType ? '' : 'text-ink-muted'}`}
+                >
+                  <option value="">Bus / Van</option>
+                  {types.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
+              </FieldIcon>
+            </Field>
+            <Field label="Seats" htmlFor="vh-cap" error={errs.fields.capacity}>
+              <FieldIcon lead={<Users className="h-5 w-5" aria-hidden="true" />}>
+                <Input
+                  id="vh-cap"
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={form.capacity}
+                  onChange={set('capacity')}
+                  placeholder="e.g. 40"
+                  className="!pl-10"
+                />
+              </FieldIcon>
+            </Field>
+            <div className="col-span-2">
+              <Field label="Status" htmlFor="vh-status" required>
+                <FieldIcon
+                  lead={
+                    <span
+                      className={`h-3 w-3 rounded-full ${active ? 'bg-green-500' : 'bg-gray-400'}`}
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  <Select
+                    id="vh-status"
+                    value={form.status}
+                    onChange={set('status')}
+                    className="!pl-10"
+                  >
+                    {VEHICLE_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s === 'ACTIVE' ? 'Active' : 'Inactive'}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldIcon>
+              </Field>
+            </div>
+          </div>
+        </FormSection>
 
-        <fieldset className="rounded-xl border border-gray-200 p-4">
-          <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-brand-navy">
-            <UserRound className="h-4 w-4" aria-hidden="true" /> Crew
-          </legend>
+        <FormSection icon={Users} title="Crew">
           {noCrewStaff && (
             <div className="mb-3">
               <Alert tone="info">
@@ -1040,7 +1000,7 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
               </Alert>
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             <CrewSelect
               id="vh-driver"
               label="Driver"
@@ -1064,29 +1024,55 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
               required={active}
             />
           </div>
-        </fieldset>
+          <p className="mt-2 text-xs text-ink-muted">
+            Staff with the designation Driver or Conductor. Drivers need a valid licence.
+          </p>
+        </FormSection>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Insurance valid until" htmlFor="vh-ins">
-            <Input
-              id="vh-ins"
-              type="date"
-              value={form.insuranceExpiry}
-              onChange={set('insuranceExpiry')}
-            />
-          </Field>
-          <Field label="Permit valid until" htmlFor="vh-permit">
-            <Input
-              id="vh-permit"
-              type="date"
-              value={form.permitExpiry}
-              onChange={set('permitExpiry')}
-            />
-          </Field>
-        </div>
-        <Field label="Notes" htmlFor="vh-notes">
-          <Textarea id="vh-notes" rows={2} value={form.notes} onChange={set('notes')} />
-        </Field>
+        <FormSection icon={ShieldCheck} title="Validity & notes">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <Field label="Insurance valid until" htmlFor="vh-ins">
+              <FieldIcon lead={calendar}>
+                <Input
+                  id="vh-ins"
+                  type="date"
+                  value={form.insuranceExpiry}
+                  onChange={set('insuranceExpiry')}
+                  className={dateInput}
+                />
+              </FieldIcon>
+            </Field>
+            <Field label="Permit valid until" htmlFor="vh-permit">
+              <FieldIcon lead={calendar}>
+                <Input
+                  id="vh-permit"
+                  type="date"
+                  value={form.permitExpiry}
+                  onChange={set('permitExpiry')}
+                  className={dateInput}
+                />
+              </FieldIcon>
+            </Field>
+            <div className="col-span-2">
+              <Field label="Notes" htmlFor="vh-notes">
+                <div className="relative">
+                  <AlignLeft
+                    className="pointer-events-none absolute left-3 top-2.5 h-5 w-5 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <Textarea
+                    id="vh-notes"
+                    rows={3}
+                    value={form.notes}
+                    onChange={set('notes')}
+                    placeholder="Add any additional details…"
+                    className="!pl-10"
+                  />
+                </div>
+              </Field>
+            </div>
+          </div>
+        </FormSection>
       </div>
     </Modal>
   );
@@ -1094,48 +1080,60 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
 
 // --- Vehicle detail & service history ----------------------------------------------------------
 
-function InfoCard({
+/** A titled card on the vehicle page (amber icon + title, optional action on the right). */
+function DetailCard({
   icon: Icon,
   title,
+  action,
   children,
 }: {
   icon: typeof Bus;
   title: string;
+  action?: ReactNode;
   children: ReactNode;
 }) {
+  const headingId = useId();
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">
-        <Icon className="h-4 w-4 text-brand-gold-dark" aria-hidden="true" /> {title}
-      </h2>
-      <div className="space-y-3 text-sm">{children}</div>
-    </Card>
+    <section
+      aria-labelledby={headingId}
+      className="rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 sm:p-5"
+    >
+      <div className="mb-3 flex items-center gap-2.5">
+        <Icon className="h-[22px] w-[22px] shrink-0 text-amber-500" aria-hidden="true" />
+        <h2 id={headingId} className="flex-1 text-[17px] font-bold text-brand-navy">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }
 
-function Person({ label, p, extra }: { label: string; p: CrewMember | null; extra?: ReactNode }) {
+/** Label + value with an icon tile (vehicle page service figures). */
+function Figure({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof Bus;
+  label: string;
+  children: ReactNode;
+}) {
   return (
-    <div>
-      <p className="text-xs text-ink-muted">{label}</p>
-      {p ? (
-        <>
-          <p className="font-medium text-ink">{p.fullName}</p>
-          {p.phone && (
-            <a
-              href={`tel:${p.phone}`}
-              className="inline-flex items-center gap-1 text-xs text-brand-navy hover:underline"
-            >
-              <Phone className="h-3 w-3" aria-hidden="true" /> {p.phone}
-            </a>
-          )}
-          {extra}
-        </>
-      ) : (
-        <p className="font-medium text-red-700">Not set</p>
-      )}
+    <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink sm:h-11 sm:w-11">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[12px] text-ink-muted sm:text-[13px]">{label}</p>
+        {children}
+      </div>
     </div>
   );
 }
+
+const HISTORY_PREVIEW = 3;
 
 export function VehicleDetailPage() {
   const { id = '' } = useParams();
@@ -1147,9 +1145,13 @@ export function VehicleDetailPage() {
   const [editingVehicle, setEditingVehicle] = useState(false);
   const [service, setService] = useState<VehicleServiceItem | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [allHistory, setAllHistory] = useState(false);
   if (vehicle.isLoading) return <PageSpinner />;
   if (vehicle.isError || !vehicle.data) return <Alert>{errorMessages(vehicle.error)[0]}</Alert>;
   const v: VehicleDetail = vehicle.data;
+  const van = /van|car|jeep/i.test(v.vehicleType ?? '');
+  const VIcon = van ? Car : Bus;
+  const history = allHistory ? v.services : v.services.slice(0, HISTORY_PREVIEW);
   const onDelete = async (s: VehicleServiceItem) => {
     const ok = await confirm({
       title: 'Delete this service record?',
@@ -1166,221 +1168,184 @@ export function VehicleDetailPage() {
     }
   };
   return (
-    <div className="max-w-6xl">
+    <div className="max-w-4xl">
       <Link
         to="/admin/transport/vehicles"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Vehicles
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Vehicles
       </Link>
-      <PageHeader
-        title={v.registrationNumber}
-        icon={Bus}
-        description={
-          [v.vehicleType, v.capacity ? `${v.capacity} seats` : null, ...v.routes.map((r) => r.name)]
-            .filter(Boolean)
-            .join(' · ') || undefined
-        }
-        actions={
-          manage && (
-            <>
-              <Button variant="secondary" onClick={() => setEditingVehicle(true)}>
-                <Pencil className="h-4 w-4" aria-hidden="true" /> Edit vehicle
-              </Button>
-              <Button onClick={() => setService('new')}>
-                <Plus className="h-4 w-4" aria-hidden="true" /> Add service record
-              </Button>
-            </>
-          )
-        }
-      />
-      <div className="mb-4">
-        <VehicleAlerts v={v} />
+      <div className="mb-3 flex items-start gap-3 sm:mb-4">
+        <span
+          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${van ? 'bg-violet-100 text-indigo-800' : 'bg-blue-50 text-blue-700'}`}
+        >
+          <VIcon className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[24px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            {v.registrationNumber}
+          </h1>
+          <p className="mt-0.5 text-[14px] text-ink-muted sm:text-base">
+            {[
+              v.vehicleType,
+              v.capacity ? `${v.capacity} seats` : null,
+              ...v.routes.map((r) => r.name),
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'No details yet'}
+          </p>
+        </div>
       </div>
+      {manage && (
+        <div className="mb-3 flex flex-wrap gap-2 sm:gap-3">
+          <Button variant="secondary" onClick={() => setEditingVehicle(true)}>
+            <Pencil className="h-4 w-4" aria-hidden="true" /> Edit vehicle
+          </Button>
+          <Button onClick={() => setService('new')}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Add service record
+          </Button>
+        </div>
+      )}
+      <VehicleStatusPills
+        vehicle={v}
+        className="mb-3 gap-2 sm:mb-4 [&>li]:px-3 [&>li]:py-1 [&>li]:text-[13px]"
+      />
       {error && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert>{error}</Alert>
         </div>
       )}
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <InfoCard icon={UserRound} title="Crew">
-          <Person
-            label="Driver"
-            p={v.driver}
-            extra={
-              v.driver && (
-                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  <IdCard className="h-3.5 w-3.5" aria-hidden="true" />
-                  {v.driver.licenceNumber ?? 'No licence number'}
-                  {v.driver.licenceExpiry && ` · until ${formatDate(v.driver.licenceExpiry)}`}
-                  <Badge tone={LICENCE_BADGE[v.driver.licenceStatus].tone}>
-                    {LICENCE_BADGE[v.driver.licenceStatus].label}
-                  </Badge>
-                </p>
-              )
-            }
-          />
-          <Person label="Conductor" p={v.conductor} />
-        </InfoCard>
-        <InfoCard icon={Gauge} title="Service">
-          <div>
-            <p className="text-xs text-ink-muted">Last service</p>
-            <p className="font-medium text-ink">
-              {v.lastService
-                ? `${formatDate(v.lastService.serviceDate)} at ${km(v.lastService.odometerKm)}`
-                : 'No record yet'}
-            </p>
+      <div className="grid gap-3 sm:gap-4">
+        <DetailCard icon={Users} title="Crew">
+          <div className="grid grid-cols-2 gap-3">
+            <CrewPerson label="Driver" person={v.driver} driver />
+            <div className="border-l border-gray-200 pl-3">
+              <CrewPerson label="Conductor" person={v.conductor} />
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-ink-muted">Next service</p>
-            <p className="font-medium text-ink">
-              {[
-                v.nextServiceKm ? `At ${km(v.nextServiceKm)}` : null,
-                v.nextServiceDate ? `by ${formatDate(v.nextServiceDate)}` : null,
-              ]
-                .filter(Boolean)
-                .join(' or ') || '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-ink-muted">Spent on services</p>
-            <p className="font-medium text-ink">
-              {formatRupees(v.serviceTotals.thisYearCost)} this year ·{' '}
-              {formatRupees(v.serviceTotals.totalCost)} in all ({v.serviceTotals.count} record
-              {v.serviceTotals.count === 1 ? '' : 's'})
-            </p>
-          </div>
-        </InfoCard>
-        <InfoCard icon={ShieldCheck} title="Documents">
-          <div>
-            <p className="text-xs text-ink-muted">Insurance valid until</p>
-            <p className="font-medium text-ink">{formatDate(v.insuranceExpiry)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-ink-muted">Permit valid until</p>
-            <p className="font-medium text-ink">{formatDate(v.permitExpiry)}</p>
-          </div>
-          {v.notes && <p className="text-ink-muted">{v.notes}</p>}
-        </InfoCard>
-      </div>
+        </DetailCard>
 
-      <Card className="overflow-x-auto">
-        <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-4">
-          <Wrench className="h-4 w-4 text-brand-gold-dark" aria-hidden="true" />
-          <h2 className="font-semibold text-brand-navy">Service history</h2>
-        </div>
-        {!v.services.length ? (
-          <EmptyState
-            icon={Wrench}
-            title="No service records yet"
-            description="Record each service with the kilometre reading, parts fitted, cost and who took the vehicle."
-          />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Date</Th>
-                <Th>Odometer</Th>
-                <Th>Garage</Th>
-                <Th>New parts</Th>
-                <Th>Went with</Th>
-                <Th right>Cost</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {v.services.map((s) => (
-                <tr key={s.id} className="align-top">
-                  <Td>
-                    <div className="font-medium text-ink">{formatDate(s.serviceDate)}</div>
-                    {(s.nextServiceKm || s.nextServiceDate) && (
-                      <div className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
-                        <CalendarClock className="h-3 w-3" aria-hidden="true" />
-                        Next{s.nextServiceKm ? ` at ${km(s.nextServiceKm)}` : ''}
-                        {s.nextServiceDate ? ` by ${formatDate(s.nextServiceDate)}` : ''}
-                      </div>
-                    )}
-                  </Td>
-                  <Td>
-                    <div>{km(s.odometerKm)}</div>
-                    {s.kmSincePrevious !== null && (
-                      <div className="text-xs text-ink-muted">
-                        +{km(s.kmSincePrevious)} since last
-                      </div>
-                    )}
-                  </Td>
-                  <Td>
-                    <div>{s.garageName ?? '—'}</div>
-                    {s.invoiceNumber && (
-                      <div className="text-xs text-ink-muted">Invoice {s.invoiceNumber}</div>
-                    )}
-                    {s.notes && (
-                      <div className="mt-1 max-w-56 text-xs text-ink-muted">{s.notes}</div>
-                    )}
-                  </Td>
-                  <Td>
-                    {s.parts.length ? (
-                      <ul className="space-y-0.5">
-                        {s.parts.map((p) => (
-                          <li key={p.id} className="flex justify-between gap-3">
-                            <span>
-                              {p.partName}
-                              {p.quantity > 1 && (
-                                <span className="text-ink-muted"> × {p.quantity}</span>
-                              )}
-                            </span>
-                            <span className="text-xs text-ink-muted">{formatRupees(p.cost)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-ink-muted">None</span>
-                    )}
-                  </Td>
-                  <Td>
-                    {s.staff.length
-                      ? s.staff.map((p) => (
-                          <div key={p.id}>
-                            {p.fullName}
-                            <span className="text-xs text-ink-muted"> · {p.designation}</span>
-                          </div>
-                        ))
-                      : '—'}
-                  </Td>
-                  <Td right>
-                    <div className="font-semibold text-ink">{formatRupees(s.totalCost)}</div>
-                    <div className="text-xs text-ink-muted">
-                      Parts {formatRupees(s.partsCost)} · Labour {formatRupees(s.labourCost)}
-                    </div>
-                  </Td>
-                  <Td right>
-                    {manage && (
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setService(s)}
-                          aria-label={`Edit service of ${formatDate(s.serviceDate)}`}
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => onDelete(s)}
-                          aria-label={`Delete service of ${formatDate(s.serviceDate)}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    )}
-                  </Td>
-                </tr>
+        <DetailCard icon={Wrench} title="Service">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 [&>*+*]:border-l [&>*+*]:border-gray-200 [&>*+*]:pl-2 sm:[&>*+*]:pl-3">
+            <Figure icon={CalendarDays} label="Last service">
+              {v.lastService ? (
+                <>
+                  <p className="text-[14px] font-bold text-brand-navy sm:text-[15px]">
+                    {formatDate(v.lastService.serviceDate)}
+                  </p>
+                  <p className="text-[12px] text-ink-muted sm:text-[13px]">
+                    at {km(v.lastService.odometerKm)}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[14px] text-ink-muted">No record yet</p>
+              )}
+            </Figure>
+            <Figure icon={CalendarClock} label="Next service">
+              {v.nextServiceKm || v.nextServiceDate ? (
+                <>
+                  {v.nextServiceKm && (
+                    <p className="text-[14px] font-bold text-brand-navy sm:text-[15px]">
+                      At {km(v.nextServiceKm)}
+                    </p>
+                  )}
+                  {v.nextServiceDate && (
+                    <p
+                      className={
+                        v.nextServiceKm
+                          ? 'text-[12px] text-ink-muted sm:text-[13px]'
+                          : 'text-[14px] font-bold text-brand-navy sm:text-[15px]'
+                      }
+                    >
+                      {v.nextServiceKm ? 'or by' : 'By'} {formatDate(v.nextServiceDate)}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-[14px] text-ink-muted">—</p>
+              )}
+            </Figure>
+            <Figure icon={Coins} label="Service cost">
+              <p
+                className="text-[14px] font-bold text-brand-navy sm:text-[15px]"
+                title={`${formatRupees(v.serviceTotals.thisYearCost)} this year`}
+              >
+                {formatRupees(v.serviceTotals.totalCost)}
+              </p>
+              <p className="text-[12px] text-ink-muted sm:text-[13px]">
+                ({v.serviceTotals.count} record{v.serviceTotals.count === 1 ? '' : 's'})
+              </p>
+            </Figure>
+          </div>
+        </DetailCard>
+
+        <DetailCard icon={ShieldCheck} title="Documents">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-blue-50/80 p-2.5 sm:gap-3 sm:p-3">
+              <Umbrella className="h-6 w-6 shrink-0 text-blue-700" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-[12px] leading-tight text-ink-muted sm:text-[13px]">
+                  Insurance valid until
+                </p>
+                <p className="text-[15px] font-bold text-brand-navy">
+                  {formatDate(v.insuranceExpiry)}
+                </p>
+              </div>
+            </div>
+            <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-violet-50 p-2.5 sm:gap-3 sm:p-3">
+              <FileText className="h-6 w-6 shrink-0 text-violet-700" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-[12px] leading-tight text-ink-muted sm:text-[13px]">
+                  Permit valid until
+                </p>
+                <p className="text-[15px] font-bold text-brand-navy">
+                  {formatDate(v.permitExpiry)}
+                </p>
+              </div>
+            </div>
+          </div>
+          {v.notes && <p className="mt-3 text-[13px] text-ink-muted">{v.notes}</p>}
+        </DetailCard>
+
+        <DetailCard
+          icon={History}
+          title="Service history"
+          action={
+            v.services.length > HISTORY_PREVIEW && (
+              <button
+                type="button"
+                onClick={() => setAllHistory((a) => !a)}
+                className="inline-flex items-center gap-1 text-[14px] font-semibold text-blue-700 hover:underline"
+              >
+                {allHistory ? 'Show fewer' : `View all ${v.services.length}`}
+                <ArrowRight
+                  className={`h-4 w-4 transition-transform ${allHistory ? '-rotate-90' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            )
+          }
+        >
+          {!v.services.length ? (
+            <EmptyState
+              icon={Wrench}
+              title="No service records yet"
+              description="Record each service with the kilometre reading, parts fitted, cost and who took the vehicle."
+            />
+          ) : (
+            <ul className="divide-y divide-gray-100" aria-label="Service history">
+              {history.map((s) => (
+                <ServiceRow
+                  key={s.id}
+                  service={s}
+                  onEdit={manage ? () => setService(s) : undefined}
+                  onDelete={manage ? () => onDelete(s) : undefined}
+                />
               ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+            </ul>
+          )}
+        </DetailCard>
+      </div>
       {editingVehicle && <VehicleModal vehicle={v} onClose={() => setEditingVehicle(false)} />}
       {service && (
         <ServiceModal

@@ -124,9 +124,9 @@ test.describe('Attendance & leave', () => {
     await expect(office.getByRole('link', { name: /Attendance today/i })).toContainText('50%');
     await navTo(office, 'Daily Report');
     await expect(office).toHaveURL(/\/admin\/attendance\/daily$/);
-    const row = office.getByRole('row', { name: /Class 1 – A/ });
+    const row = office.getByRole('link', { name: /^Class 1 – A/ });
     await expect(row).toContainText('Sunita Verma');
-    await expect(row).toContainText('2/2');
+    await expect(row).toContainText('Marked (50%)');
 
     // Office corrects yesterday (not marked by the teacher) — a reason is required.
     await navTo(office, 'Mark & Correct');

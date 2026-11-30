@@ -403,6 +403,15 @@ describe('School operations: transport, complaints, meetings, inventory, payroll
       .send({ enrolmentId: st.B1.enrolmentId, teacherEmployeeId: otherEmp, meetingAt: at })
       .expect(201);
     expect((await api('get', '/meetings').expect(200)).body.total).toBe(2);
+    // Search by student, parent or teacher name; every word has to match.
+    const found = async (q: string) =>
+      (await api('get', `/meetings?search=${encodeURIComponent(q)}`).expect(200)).body.total;
+    expect(await found('anil meena')).toBe(1);
+    expect(await found('ramesh sharma')).toBe(2); // the primary parent of both students
+    expect(await found('ramesh yadav')).toBe(1); // the other teacher
+    expect(await found('sunita')).toBe(0); // not the primary parent
+    expect(await found('dev')).toBe(1);
+    expect(await found('nobody')).toBe(0);
     const mine = (await api('get', '/meetings', teacher).expect(200)).body;
     expect(mine.items.map((i: { id: string }) => i.id)).toEqual([m.id]);
 
