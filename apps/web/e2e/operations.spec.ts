@@ -162,8 +162,13 @@ test.describe('School operations', () => {
     await expect(svc.getByLabel('Bhanwar Singh · Driver')).toBeChecked();
     await expect(svc.getByText('₹6,500')).toBeVisible();
     await svc.getByRole('button', { name: 'Save record' }).click();
-    await expect(page.getByRole('cell', { name: /Battery \(65 Ah\)/ })).toBeVisible();
-    await expect(page.getByText('At 26,900 km', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /^Service of .*₹6,500/ }).click();
+    await expect(page.getByText('Battery (65 Ah)')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Service', exact: true }).getByText('At 26,900 km', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'Vehicles' }).first().click();
 
     await page

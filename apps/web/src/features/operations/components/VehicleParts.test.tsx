@@ -1,9 +1,9 @@
-import type { VehicleItem } from '@school/shared';
+import type { VehicleItem, VehicleServiceItem } from '@school/shared';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '@/test/render';
-import { VehicleCard } from './VehicleParts';
+import { CrewPerson, ServiceRow, VehicleCard } from './VehicleParts';
 
 const vehicle = (over: Partial<VehicleItem> = {}): VehicleItem => ({
   id: 'v1',
@@ -100,3 +100,71 @@ describe('VehicleCard', () => {
     ]);
   });
 });
+
+const service = (over: Partial<VehicleServiceItem> = {}): VehicleServiceItem =>
+  ({
+    id: 's1',
+    serviceDate: '2026-10-11',
+    odometerKm: 43410,
+    kmSincePrevious: 5160,
+    garageName: 'Shree Ram Motors',
+    invoiceNumber: 'SRM/2318',
+    nextServiceKm: 48410,
+    nextServiceDate: '2027-04-09',
+    labourCost: 2400,
+    partsCost: 9250,
+    totalCost: 11650,
+    notes: 'Brakes were squeaking',
+    parts: [{ id: 'p1', partName: 'Engine oil', quantity: 2, cost: 3700 }],
+    staff: [{ id: 'e1', fullName: 'Bhanwar Singh', designation: 'Driver' }],
+    ...over,
+  }) as VehicleServiceItem;
+
+describe('ServiceRow', () => {
+  it('shows date, total and parts · labour, and opens to the details', async () => {
+    const onEdit = vi.fn();
+    const onDelete = vi.fn();
+    render_(
+      <ul>
+        <ServiceRow service={service()} onEdit={onEdit} onDelete={onDelete} />
+      </ul>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Service of 11 Oct 2026: ₹11,650' });
+    expect(toggle).toHaveTextContent('Parts ₹9,250 · Labour ₹2,400');
+    expect(screen.getByText('11 Oct')).toBeInTheDocument();
+    expect(screen.queryByText('Engine oil')).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('+5,160 km since last')).toBeInTheDocument();
+    expect(screen.getByText('Invoice SRM/2318')).toBeInTheDocument();
+    expect(screen.getByText('At 48,410 km or by 9 Apr 2027')).toBeInTheDocument();
+    expect(screen.getByText('Engine oil')).toBeInTheDocument();
+    expect(screen.getByText('Brakes were squeaking')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit service of 11 Oct 2026' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete service of 11 Oct 2026' }));
+    expect(onEdit).toHaveBeenCalled();
+    expect(onDelete).toHaveBeenCalled();
+  });
+});
+
+describe('CrewPerson', () => {
+  it('shows the driver with phone, licence number and licence status', () => {
+    render_(<CrewPerson label="Driver" person={vehicle().driver} driver />);
+    expect(screen.getByText('Bhanwar Singh')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /9829011370/ })).toHaveAttribute(
+      'href',
+      'tel:9829011370',
+    );
+    expect(screen.getByText('RJ14 1')).toBeInTheDocument();
+    expect(screen.getByText('Licence valid')).toBeInTheDocument();
+  });
+
+  it('says when nobody is set', () => {
+    render_(<CrewPerson label="Conductor" person={null} />);
+    expect(screen.getByText('Not set')).toBeInTheDocument();
+  });
+});
+
+function render_(element: React.ReactElement) {
+  return renderRoutes([{ path: '/', element }], { initialPath: '/' });
+}
