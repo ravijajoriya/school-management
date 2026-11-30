@@ -13,11 +13,14 @@ import {
 import {
   ArrowLeft,
   BadgeCheck,
+  Calculator,
+  Check,
   CalendarDays,
   Car,
   ChevronRight,
   CircleCheck,
   Coins,
+  HandCoins,
   HeartPulse,
   History,
   House,
@@ -29,10 +32,14 @@ import {
   Plus,
   Printer,
   ReceiptText,
+  RotateCcw,
+  Search,
   SlidersHorizontal,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Umbrella,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -57,6 +64,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, formatDateTime, todayIso } from '@/lib/format';
 import { OpsPageHeader, Td, Th } from '../components/OpsParts';
+import { StaffPayCard } from '../components/PayrollRunParts';
 import { monthName, tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useMyPayslips,
@@ -219,7 +227,24 @@ export function PayrollRunPage() {
   const [editing, setEditing] = useState<PayrollRecordItem | null>(null);
   const [adding, setAdding] = useState('');
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
-  const pages = useRowPages(run.data?.records.length ?? 0);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'name' | 'net-desc' | 'net-asc'>('name');
+  const [sortOpen, setSortOpen] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const shown = (run.data?.records ?? [])
+    .filter(
+      (rec) =>
+        !needle ||
+        `${rec.employee.fullName} ${rec.employee.employeeCode}`.toLowerCase().includes(needle),
+    )
+    .sort((a, b) =>
+      sort === 'name'
+        ? a.employee.fullName.localeCompare(b.employee.fullName)
+        : sort === 'net-desc'
+          ? b.net - a.net
+          : a.net - b.net,
+    );
+  const pages = useRowPages(shown.length);
   if (run.isLoading) return <PageSpinner />;
   if (!run.data) return <Alert>{errorMessages(run.error)[0]}</Alert>;
   const r = run.data;
@@ -237,191 +262,237 @@ export function PayrollRunPage() {
     }
   };
   const missing = staff.data?.filter((s) => !r.records.some((x) => x.employee.id === s.id)) ?? [];
+  const removeRecord = async (rec: PayrollRecordItem) => {
+    if (
+      await confirm({
+        title: `Remove ${rec.employee.fullName} from this payroll?`,
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      })
+    )
+      void doAction({ kind: 'remove', runId: r.id, recordId: rec.id }, 'Removed.');
+  };
+  const [StatusIcon, statusPill] = RUN_LOOK[r.status];
   return (
-    <div className="max-w-6xl">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link
-          to="/admin/payroll"
-          className="inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Payroll
-        </Link>
-        <div className="flex flex-wrap gap-2">
-          <ExportButtons report="payroll-register" params={{ runId: r.id }} />
-          <Button variant="secondary" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden="true" /> Print register
+    <div className="max-w-5xl">
+      <Link
+        to="/admin/payroll"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4 print:hidden"
+      >
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Payroll
+      </Link>
+      <div className="mb-3 flex items-start gap-3 sm:mb-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-14 sm:w-14 print:hidden">
+          <Wallet className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            Payroll – {monthName(r.month)}
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12 print:hidden"
+            aria-hidden="true"
+          />
+          <p className="mt-2 text-[13px] leading-snug text-ink-muted sm:text-base">
+            {formatDate(r.periodStart)} to {formatDate(r.periodEnd)} · prepared by {r.createdBy}
+            {r.approvedBy ? ` · approved by ${r.approvedBy}` : ''}
+            {r.paidAt ? ` · paid ${formatDateTime(r.paidAt)}` : ''}
+          </p>
+          <span
+            className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${statusPill}`}
+          >
+            <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            {PAYROLL_STATUS_LABELS[r.status]}
+          </span>
+        </div>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2 sm:mb-4 sm:gap-3 print:hidden">
+        <ExportButtons
+          report="payroll-register"
+          params={{ runId: r.id }}
+          size="md"
+          className="contents [&_button]:min-w-[5.5rem]"
+        />
+        <Button variant="secondary" onClick={() => window.print()}>
+          <Printer className="h-4 w-4" aria-hidden="true" /> Print register
+        </Button>
+        {draft && can(PERMISSIONS.PAYROLL_MANAGE) && (
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: 'Delete this draft payroll?',
+                  confirmLabel: 'Delete',
+                  tone: 'danger',
+                })
+              )
+                void doAction({ kind: 'delete', runId: r.id }, '');
+            }}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete draft
           </Button>
-          {draft && can(PERMISSIONS.PAYROLL_MANAGE) && (
+        )}
+        {approve && draft && (
+          <Button
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: `Approve payroll for ${monthName(r.month)}?`,
+                  message: `It can no longer be edited unless reopened.`,
+                  confirmLabel: 'Approve',
+                })
+              )
+                void doAction(
+                  { kind: 'approve', runId: r.id },
+                  'Payroll approved. Staff can now see their payslips.',
+                );
+            }}
+          >
+            <Check className="h-4 w-4" aria-hidden="true" /> Approve
+          </Button>
+        )}
+        {approve && r.status === 'APPROVED' && (
+          <>
             <Button
               variant="secondary"
               onClick={async () => {
-                if (
-                  await confirm({
-                    title: 'Delete this draft payroll?',
-                    confirmLabel: 'Delete',
-                    tone: 'danger',
-                  })
-                )
-                  void doAction({ kind: 'delete', runId: r.id }, '');
+                const reason = await prompt({
+                  title: 'Reopen payroll',
+                  message:
+                    'The month goes back to draft so entries can be corrected. Staff stop seeing these payslips until it is approved again.',
+                  label: 'Reason for reopening',
+                  confirmLabel: 'Reopen',
+                });
+                if (reason)
+                  void doAction(
+                    { kind: 'reopen', runId: r.id, reason },
+                    'Payroll reopened for changes.',
+                  );
               }}
             >
-              Delete draft
+              <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reopen
             </Button>
-          )}
-          {approve && draft && (
             <Button
               onClick={async () => {
                 if (
                   await confirm({
-                    title: `Approve payroll for ${monthName(r.month)}?`,
-                    message: `It can no longer be edited unless reopened.`,
-                    confirmLabel: 'Approve',
+                    title: 'Mark as paid?',
+                    message: 'A paid payroll is final.',
+                    confirmLabel: 'Mark as paid',
                   })
                 )
-                  void doAction(
-                    { kind: 'approve', runId: r.id },
-                    'Payroll approved. Staff can now see their payslips.',
-                  );
+                  void doAction({ kind: 'pay', runId: r.id }, 'Payroll marked as paid.');
               }}
             >
-              Approve
+              <BadgeCheck className="h-4 w-4" aria-hidden="true" /> Mark as paid
             </Button>
-          )}
-          {approve && r.status === 'APPROVED' && (
-            <>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  const reason = await prompt({
-                    title: 'Reopen payroll',
-                    message:
-                      'The month goes back to draft so entries can be corrected. Staff stop seeing these payslips until it is approved again.',
-                    label: 'Reason for reopening',
-                    confirmLabel: 'Reopen',
-                  });
-                  if (reason)
-                    void doAction(
-                      { kind: 'reopen', runId: r.id, reason },
-                      'Payroll reopened for changes.',
-                    );
-                }}
-              >
-                Reopen
-              </Button>
-              <Button
-                onClick={async () => {
-                  if (
-                    await confirm({
-                      title: 'Mark as paid?',
-                      message: 'A paid payroll is final.',
-                      confirmLabel: 'Mark as paid',
-                    })
-                  )
-                    void doAction({ kind: 'pay', runId: r.id }, 'Payroll marked as paid.');
-                }}
-              >
-                Mark as paid
-              </Button>
-            </>
-          )}
-        </div>
+          </>
+        )}
       </div>
-      <PageHeader
-        title={`Payroll — ${monthName(r.month)}`}
-        description={`${formatDate(r.periodStart)} to ${formatDate(r.periodEnd)} · prepared by ${r.createdBy}${r.approvedBy ? ` · approved by ${r.approvedBy}` : ''}${r.paidAt ? ` · paid ${formatDateTime(r.paidAt)}` : ''}`}
-        actions={<Badge tone={STATUS_TONE[r.status]}>{PAYROLL_STATUS_LABELS[r.status]}</Badge>}
-      />
       {message && (
-        <div className="mb-4 print:hidden">
+        <div className="mb-3 print:hidden">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ['Staff', r.totals.employees.toString()],
-          ['Gross', formatRupees(r.totals.gross)],
-          ['Deductions', formatRupees(r.totals.deductions)],
-          ['Net pay', formatRupees(r.totals.net)],
-        ].map(([label, value]) => (
-          <Card key={label} className="p-4">
-            <div className="text-xs uppercase tracking-wide text-ink-muted">{label}</div>
-            <div className="text-xl font-bold text-brand-navy">{value}</div>
-          </Card>
+      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:mb-4 sm:grid-cols-4 sm:gap-3">
+        {(
+          [
+            ['Staff', r.totals.employees.toString(), Users, 'bg-blue-50 text-blue-700'],
+            ['Gross', formatRupees(r.totals.gross), Coins, 'bg-green-50 text-green-700'],
+            ['Deductions', formatRupees(r.totals.deductions), Calculator, 'bg-red-50 text-red-600'],
+            ['Net pay', formatRupees(r.totals.net), HandCoins, 'bg-violet-50 text-violet-700'],
+          ] as const
+        ).map(([label, value, Icon, tone]) => (
+          <div
+            key={label}
+            className="flex min-w-0 items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/40 sm:gap-3 sm:p-4"
+          >
+            <span
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 print:hidden ${tone}`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[12.5px] text-ink-muted">{label}</p>
+              <p className="truncate text-[17px] font-bold text-brand-navy sm:text-xl">{value}</p>
+            </div>
+          </div>
         ))}
       </div>
-      <Card className="overflow-x-auto print:border-0 print:shadow-none">
-        <table data-pin-wide className="min-w-full text-sm">
-          <thead className={theadClass}>
-            <tr>
-              <Th>Staff member</Th>
-              <Th right>Gross</Th>
-              <Th right>Deductions</Th>
-              <Th right>Net pay</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody className={tbodyClass}>
-            {r.records.map((rec, i) => (
-              // Rows on other pages stay in the printed register.
-              <tr key={rec.id} className={pages.onPage(i) ? '' : 'hidden print:table-row'}>
-                <Td>
-                  <div className="font-medium text-ink">{rec.employee.fullName}</div>
-                  <div className="text-xs text-ink-muted">
-                    {rec.employee.employeeCode} · {rec.employee.designation}
-                  </div>
-                  <div className="text-xs text-ink-muted">
-                    {rec.lines.map((l) => `${l.name} ${formatRupees(l.amount)}`).join(' · ') ||
-                      'No amounts entered'}
-                  </div>
-                </Td>
-                <Td right>{formatRupees(rec.gross)}</Td>
-                <Td right>{formatRupees(rec.deductions)}</Td>
-                <Td right className="font-semibold">
-                  {formatRupees(rec.net)}
-                </Td>
-                <Td right>
-                  <div className="flex justify-end gap-1 print:hidden">
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(rec)}>
-                        Edit
-                      </Button>
-                    )}
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (
-                            await confirm({
-                              title: `Remove ${rec.employee.fullName} from this payroll?`,
-                              confirmLabel: 'Remove',
-                              tone: 'danger',
-                            })
-                          )
-                            void doAction(
-                              { kind: 'remove', runId: r.id, recordId: rec.id },
-                              'Removed.',
-                            );
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                    <Link
-                      to={`/admin/payroll/payslips/${rec.id}`}
-                      className="rounded-md px-3 py-1.5 text-xs font-medium text-brand-navy hover:bg-brand-gold-light"
-                    >
-                      Payslip
-                    </Link>
-                  </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {r.records.length > 0 && (
-          <div className="print:hidden">
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+        <div className="flex gap-2 sm:gap-3">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                pages.setPage(1);
+              }}
+              placeholder="Name or employee code"
+              aria-label="Search staff by name or employee code"
+              className="!pl-10"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setSortOpen((o) => !o)}
+            aria-expanded={sortOpen}
+            aria-controls="pr-sort"
+            aria-label="Sort"
+            className={`flex h-[42px] w-11 shrink-0 items-center justify-center rounded-lg border bg-white text-ink transition-colors hover:border-brand-navy/40 ${sortOpen ? 'border-brand-navy' : 'border-gray-300'}`}
+          >
+            <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        {sortOpen && (
+          <div id="pr-sort" className="mt-3 sm:max-w-xs">
+            <Field label="Sort by" htmlFor="pr-sort-by">
+              <Select
+                id="pr-sort-by"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as typeof sort);
+                  pages.setPage(1);
+                }}
+              >
+                <option value="name">Name (A–Z)</option>
+                <option value="net-desc">Net pay (highest first)</option>
+                <option value="net-asc">Net pay (lowest first)</option>
+              </Select>
+            </Field>
+          </div>
+        )}
+      </Card>
+      {shown.length === 0 ? (
+        <Card className="print:hidden">
+          <EmptyState
+            icon={Users}
+            title={r.records.length ? 'No staff match your search' : 'No staff on this payroll'}
+          />
+        </Card>
+      ) : (
+        <div className="print:hidden">
+          <ul className="space-y-2.5" aria-label="Staff pay">
+            {shown
+              .filter((_, i) => pages.onPage(i))
+              .map((rec) => (
+                <StaffPayCard
+                  key={rec.id}
+                  record={rec}
+                  onEdit={manage ? () => setEditing(rec) : undefined}
+                  onRemove={manage ? () => removeRecord(rec) : undefined}
+                />
+              ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
             <Pagination
+              className="py-3.5"
               page={pages.page}
               totalPages={pages.totalPages}
               total={pages.total}
@@ -429,11 +500,43 @@ export function PayrollRunPage() {
               pageSize={pages.pageSize}
               onPageSizeChange={pages.setPageSize}
             />
-          </div>
-        )}
-      </Card>
+          </Card>
+        </div>
+      )}
+      {/* The printed register: every staff member in a table. */}
+      <table className="hidden min-w-full text-sm print:table">
+        <thead className={theadClass}>
+          <tr>
+            <Th>Staff member</Th>
+            <Th right>Gross</Th>
+            <Th right>Deductions</Th>
+            <Th right>Net pay</Th>
+          </tr>
+        </thead>
+        <tbody className={tbodyClass}>
+          {r.records.map((rec) => (
+            <tr key={rec.id}>
+              <Td>
+                <div className="font-medium text-ink">{rec.employee.fullName}</div>
+                <div className="text-xs text-ink-muted">
+                  {rec.employee.employeeCode} · {rec.employee.designation}
+                </div>
+                <div className="text-xs text-ink-muted">
+                  {rec.lines.map((l) => `${l.name} ${formatRupees(l.amount)}`).join(' · ') ||
+                    'No amounts entered'}
+                </div>
+              </Td>
+              <Td right>{formatRupees(rec.gross)}</Td>
+              <Td right>{formatRupees(rec.deductions)}</Td>
+              <Td right className="font-semibold">
+                {formatRupees(rec.net)}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {manage && missing.length > 0 && (
-        <Card className="mt-4 p-4 print:hidden">
+        <Card className="mt-3 p-3.5 sm:mt-4 sm:p-4 print:hidden">
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Add a staff member" htmlFor="pr-add">
               <Select id="pr-add" value={adding} onChange={(e) => setAdding(e.target.value)}>

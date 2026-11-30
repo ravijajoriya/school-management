@@ -249,24 +249,24 @@ test.describe('School operations', () => {
     await expect(page).toHaveURL(/\/admin\/payroll$/);
     await page.getByRole('button', { name: 'Prepare payroll' }).click();
     await expect(page).toHaveURL(/\/admin\/payroll\/[0-9a-f-]+$/);
-    await page
-      .getByRole('row', { name: /Anil Meena/ })
-      .getByRole('button', { name: 'Edit' })
-      .click();
+    const anil = page
+      .getByRole('list', { name: 'Staff pay' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Anil Meena' });
+    await anil.getByRole('button', { name: 'Show details for Anil Meena' }).click();
+    await anil.getByRole('button', { name: 'Edit Anil Meena' }).click();
     await page.getByLabel('Basic pay').fill('30000');
     await page.getByLabel('House rent allowance (HRA)').fill('4500');
     await page.getByLabel('Provident fund (PF)').fill('1800');
     await expect(page.getByText(/Net pay:\s*₹32,700$/)).toBeVisible();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('row', { name: /Anil Meena/ })).toContainText('₹32,700');
+    await expect(anil).toContainText('₹32,700');
     await page.getByRole('button', { name: 'Approve' }).click();
     await confirmDialog(page, 'Approve');
     await expect(
       page.getByText('Payroll approved. Staff can now see their payslips.'),
     ).toBeVisible();
-    await expect(
-      page.getByRole('row', { name: /Anil Meena/ }).getByRole('button', { name: 'Edit' }),
-    ).toHaveCount(0);
+    await expect(anil.getByRole('button', { name: 'Edit Anil Meena' })).toHaveCount(0);
 
     const teacher = await browser.newPage();
     await signIn(teacher, ACCOUNTS.teacher.email, ACCOUNTS.teacher.password, /\/teacher$/);
