@@ -2,7 +2,12 @@ import { ATTENDANCE_LOW_THRESHOLD } from '@school/shared';
 import {
   CalendarDays,
   ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  Clock,
   Filter,
+  Search,
   GraduationCap,
   Users,
   type LucideIcon,
@@ -28,6 +33,7 @@ import { todayIso } from '@/lib/format';
 import { useDailyReport, useMonthlyReport } from '../attendance-api';
 import { AttendanceSheetPanel } from '../components/AttendanceSheetPanel';
 import { PercentBadge, RegisterActions, RegisterPanel } from '../components/AttendanceReports';
+import { DailyClassRow, SummaryTile } from '../components/DailyReportParts';
 
 /** Reads/writes query-string filters so report rows can link straight to a sheet or register. */
 function useParam(key: string, fallback = '') {
@@ -85,26 +91,10 @@ export function MarkAttendancePage() {
   const max = year && year.endDate < today ? year.endDate : today;
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-3 sm:mb-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
-            <CalendarDays className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
-              Mark &amp; Correct Attendance
-            </h1>
-            <span
-              className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
-          Class teachers mark their own class each day. Here the office can mark any class, or
-          correct a past day with a reason.
-        </p>
-      </div>
+      <AttendanceTitle title="Mark & Correct Attendance">
+        Class teachers mark their own class each day. Here the office can mark any class, or correct
+        a past day with a reason.
+      </AttendanceTitle>
       <Card className="mb-3 grid grid-cols-2 gap-3 p-3 sm:mb-4 sm:grid-cols-3 sm:p-4">
         <div className="col-span-2 sm:col-span-1">
           <Field label="Academic year" htmlFor="att-year">
@@ -157,103 +147,107 @@ export function MarkAttendancePage() {
 
 export function DailyAttendancePage() {
   const [date, setDate] = useParam('date', todayIso());
+  const [q, setQ] = useState('');
   const report = useDailyReport(date);
   const r = report.data;
+  const needle = q.trim().toLowerCase();
+  const rows = (r?.rows ?? []).filter(
+    (row) =>
+      !needle ||
+      `${row.className} – ${row.sectionName} ${row.className} ${row.sectionName} ${row.classTeacher ?? ''}`
+        .toLowerCase()
+        .includes(needle),
+  );
   return (
-    <div>
-      <PageHeader
-        title="Daily attendance"
-        description="Every class for one day: who was present, absent or late, and which classes are not marked yet."
-        actions={
-          <Input
-            type="date"
-            value={date}
-            max={todayIso()}
-            onChange={(e) => setDate(e.target.value)}
-            aria-label="Date"
-            className="max-w-[180px]"
-          />
-        }
-      />
+    <div className="mx-auto max-w-4xl">
+      <AttendanceTitle title="Daily attendance">
+        Every class for one day: who was present, absent or late, and which classes are not marked
+        yet.
+      </AttendanceTitle>
+      <label className="relative mb-3 flex w-full max-w-[15rem] items-center gap-2.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 focus-within:border-brand-navy focus-within:ring-2 focus-within:ring-brand-gold/40 sm:mb-4">
+        <span className="sr-only">Date</span>
+        <CalendarDays className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+        <input
+          type="date"
+          value={date}
+          max={todayIso()}
+          onChange={(e) => e.target.value && setDate(e.target.value)}
+          className="block w-full min-w-0 border-0 bg-transparent p-0 text-base text-ink focus:outline-none focus:ring-0 sm:text-sm [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+        />
+        <ChevronDown className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+      </label>
       {report.isLoading ? (
         <PageSpinner />
       ) : report.isError || !r ? (
         <Alert>{errorMessages(report.error)[0]}</Alert>
       ) : !r.academicYear ? (
-        <EmptyState title="No academic year covers this date" />
+        <Card>
+          <EmptyState icon={CalendarDays} title="No academic year covers this date" />
+        </Card>
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-            <Tile
-              label="Attendance"
-              value={r.totals.percentage === null ? '—' : `${r.totals.percentage}%`}
-            />
-            <Tile label="Present" value={r.totals.present} />
-            <Tile
-              label="Absent"
-              value={r.totals.absent}
-              tone={r.totals.absent ? 'red' : undefined}
-            />
-            <Tile label="Late" value={r.totals.late} />
-            <Tile
-              label="Classes not marked"
-              value={r.sectionsNotMarked}
-              tone={r.sectionsNotMarked ? 'amber' : undefined}
-            />
-          </div>
-          <Card className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Class</th>
-                  <th className="px-4 py-3 font-medium">Class teacher</th>
-                  <th className="px-4 py-3 font-medium">Marked</th>
-                  <th className="px-4 py-3 font-medium">Present</th>
-                  <th className="px-4 py-3 font-medium">Absent</th>
-                  <th className="px-4 py-3 font-medium">Late</th>
-                  <th className="px-4 py-3 font-medium">%</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {r.rows.map((row) => (
-                  <tr key={row.sectionId}>
-                    <td className="px-4 py-3 font-medium text-ink">
-                      {row.className} – {row.sectionName}
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      {row.classTeacher ?? '—'}{' '}
-                      {row.classTeacherOnLeave && <Badge tone="amber">On leave</Badge>}
-                    </td>
-                    <td className="px-4 py-3">
-                      {row.total === 0 ? (
-                        <span className="text-ink-muted">No students</span>
-                      ) : row.marked === 0 ? (
-                        <Badge tone="amber">Not marked</Badge>
-                      ) : (
-                        <span className="text-ink-muted">
-                          {row.marked}/{row.total}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">{row.present}</td>
-                    <td className="px-4 py-3">{row.absent}</td>
-                    <td className="px-4 py-3">{row.late}</td>
-                    <td className="px-4 py-3">
-                      <PercentBadge value={row.percentage} />
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <Link
-                        to={`/admin/attendance?sectionId=${row.sectionId}&date=${date}`}
-                        className="text-sm text-brand-navy hover:underline"
-                      >
-                        Open sheet
-                      </Link>
-                    </td>
-                  </tr>
+          <section
+            aria-labelledby="daily-summary"
+            className="mb-3 rounded-xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/50 sm:mb-4 sm:p-5"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2
+                id="daily-summary"
+                className="whitespace-nowrap text-[15px] font-bold text-brand-navy sm:text-lg"
+              >
+                Attendance Summary
+              </h2>
+              {r.sectionsNotMarked ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-1 text-[11.5px] sm:gap-1.5 sm:px-2.5 font-medium text-amber-800 sm:text-sm">
+                  <CircleAlert className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                  {r.sectionsNotMarked} {r.sectionsNotMarked === 1 ? 'class' : 'classes'} not marked
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-1 text-[11.5px] sm:gap-1.5 sm:px-2.5 font-medium text-green-800 sm:text-sm">
+                  <CircleCheck className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />{' '}
+                  All classes marked
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-2 sm:gap-3">
+              <SummaryTile icon={Users} label="Classes" value={r.rows.length} tone="blue" />
+              <SummaryTile
+                icon={CircleCheck}
+                label="Present"
+                value={r.totals.present}
+                tone="green"
+              />
+              <SummaryTile icon={CircleX} label="Absent" value={r.totals.absent} tone="red" />
+              <SummaryTile icon={Clock} label="Late" value={r.totals.late} tone="violet" />
+            </div>
+          </section>
+          <Card className="p-2.5 sm:p-4">
+            <div className="relative mb-2.5 sm:mb-3">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search class or teacher"
+                aria-label="Search class or teacher"
+                className="!pl-10"
+              />
+            </div>
+            {rows.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title={r.rows.length ? 'No class matches your search' : 'No classes this year'}
+              />
+            ) : (
+              <ul className="space-y-2" aria-label="Classes">
+                {rows.map((row) => (
+                  <DailyClassRow key={row.sectionId} row={row} date={date} />
                 ))}
-              </tbody>
-            </table>
+              </ul>
+            )}
           </Card>
         </>
       )}
@@ -261,22 +255,26 @@ export function DailyAttendancePage() {
   );
 }
 
-function Tile({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  tone?: 'red' | 'amber';
-}) {
-  const color =
-    tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : 'text-brand-navy';
+/** Page title: icon tile, title with the gold underline, and a description. */
+function AttendanceTitle({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="p-4">
-      <p className="text-xs uppercase tracking-wide text-ink-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${color}`}>{value}</p>
-    </Card>
+    <div className="mb-3 sm:mb-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+          <CalendarDays className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            {title}
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+      <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">{children}</p>
+    </div>
   );
 }
 
