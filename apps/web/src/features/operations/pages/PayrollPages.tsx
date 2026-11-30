@@ -49,6 +49,7 @@ import {
   Modal,
   PageHeader,
   PageSpinner,
+  Pagination,
   Select,
 } from '@/components/ui';
 import { useEmployeeOptions } from '@/features/admin/people-api';
@@ -68,6 +69,7 @@ import {
 } from '../operations-api';
 import { ExportButtons } from '@/features/reports/components/ExportButtons';
 import { useConfirm, usePrompt } from '@/lib/dialogs';
+import { useRowPages } from '@/lib/use-row-pages';
 
 const STATUS_TONE: Record<PayrollStatus, 'amber' | 'navy' | 'green'> = {
   DRAFT: 'amber',
@@ -217,6 +219,7 @@ export function PayrollRunPage() {
   const [editing, setEditing] = useState<PayrollRecordItem | null>(null);
   const [adding, setAdding] = useState('');
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const pages = useRowPages(run.data?.records.length ?? 0);
   if (run.isLoading) return <PageSpinner />;
   if (!run.data) return <Alert>{errorMessages(run.error)[0]}</Alert>;
   const r = run.data;
@@ -358,8 +361,9 @@ export function PayrollRunPage() {
             </tr>
           </thead>
           <tbody className={tbodyClass}>
-            {r.records.map((rec) => (
-              <tr key={rec.id}>
+            {r.records.map((rec, i) => (
+              // Rows on other pages stay in the printed register.
+              <tr key={rec.id} className={pages.onPage(i) ? '' : 'hidden print:table-row'}>
                 <Td>
                   <div className="font-medium text-ink">{rec.employee.fullName}</div>
                   <div className="text-xs text-ink-muted">
@@ -415,6 +419,18 @@ export function PayrollRunPage() {
             ))}
           </tbody>
         </table>
+        {r.records.length > 0 && (
+          <div className="print:hidden">
+            <Pagination
+              page={pages.page}
+              totalPages={pages.totalPages}
+              total={pages.total}
+              onChange={pages.setPage}
+              pageSize={pages.pageSize}
+              onPageSizeChange={pages.setPageSize}
+            />
+          </div>
+        )}
       </Card>
       {manage && missing.length > 0 && (
         <Card className="mt-4 p-4 print:hidden">
