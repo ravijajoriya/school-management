@@ -14,6 +14,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate } from '@/lib/format';
 
@@ -179,5 +180,38 @@ export function VehicleCard({ vehicle: v, onEdit }: { vehicle: VehicleItem; onEd
         </ul>
       </div>
     </li>
+  );
+}
+
+/** A form section with a tinted header band (icon + title) above its fields. */
+export function FormSection({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm shadow-gray-200/40">
+      <h3 className="flex items-center gap-2.5 bg-blue-50/70 px-3.5 py-2.5 text-[15px] font-bold text-brand-navy sm:px-4">
+        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {title}
+      </h3>
+      <div className="p-3.5 sm:p-4">{children}</div>
+    </section>
+  );
+}
+
+/** Puts an icon (or a small badge / dot) inside the left of a field; the field needs `!pl-10`. */
+export function FieldIcon({ lead, children }: { lead: ReactNode; children: ReactNode }) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-ink">
+        {lead}
+      </span>
+      {children}
+    </div>
   );
 }

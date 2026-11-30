@@ -12,11 +12,14 @@ import {
   type VehicleServiceItem,
 } from '@school/shared';
 import {
+  AlignLeft,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Bus,
   CalendarClock,
+  CalendarDays,
+  Check,
   Gauge,
   IdCard,
   Pencil,
@@ -56,7 +59,7 @@ import { formatDate, todayIso } from '@/lib/format';
 import { useRowPages } from '@/lib/use-row-pages';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
 import { RiderCard, RouteCard, TransportHeader } from '../components/RouteParts';
-import { VehicleCard } from '../components/VehicleParts';
+import { FieldIcon, FormSection, VehicleCard } from '../components/VehicleParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useAssignTransport,
@@ -825,24 +828,36 @@ function CrewSelect({
       ]
         .filter(Boolean)
         .join(' · ')
-    : `Staff with the designation ${driver ? 'Driver' : 'Conductor'}`;
+    : undefined;
   return (
     <Field label={label} htmlFor={id} error={error} hint={hint} required={required}>
-      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} invalid={!!error}>
-        <option value="">Choose…</option>
-        {options?.map((o) => {
-          const block = crewBlock(o, vehicleId, driver);
-          return (
-            <option key={o.id} value={o.id} disabled={!!block && o.id !== value}>
-              {o.fullName}
-              {block ? ` (${block})` : ''}
-            </option>
-          );
-        })}
-      </Select>
+      <FieldIcon lead={<UserRound className="h-5 w-5" aria-hidden="true" />}>
+        <Select
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          invalid={!!error}
+          className={`!pl-10 [&>option]:text-ink ${value ? '' : 'text-ink-muted'}`}
+        >
+          <option value="">Choose {driver ? 'driver' : 'conductor'}</option>
+          {options?.map((o) => {
+            const block = crewBlock(o, vehicleId, driver);
+            return (
+              <option key={o.id} value={o.id} disabled={!!block && o.id !== value}>
+                {o.fullName}
+                {block ? ` (${block})` : ''}
+              </option>
+            );
+          })}
+        </Select>
+      </FieldIcon>
     </Field>
   );
 }
+
+const VEHICLE_TYPES = ['Bus', 'Mini bus', 'Van', 'Car'];
+const dateInput =
+  '!pl-9 !pr-2 sm:!pl-10 sm:!pr-3 relative [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0';
 
 function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClose: () => void }) {
   const save = useSaveVehicle();
@@ -864,6 +879,12 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
   const active = form.status === 'ACTIVE';
   const noCrewStaff =
     crew.data && (!crew.data.drivers.length || !crew.data.conductors.length) ? true : false;
+  // Keep a type typed on an older record selectable.
+  const types =
+    form.vehicleType && !VEHICLE_TYPES.includes(form.vehicleType)
+      ? [...VEHICLE_TYPES, form.vehicleType]
+      : VEHICLE_TYPES;
+  const calendar = <CalendarDays className="h-[18px] w-[18px] sm:h-5 sm:w-5" aria-hidden="true" />;
   const submit = async () => {
     errs.reset();
     try {
@@ -878,68 +899,113 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
       open
       size="lg"
       icon={Bus}
+      tone="blue"
       onClose={onClose}
       title={vehicle ? `Edit ${vehicle.registrationNumber}` : 'New vehicle'}
       description="An active vehicle needs a driver and a conductor."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={save.isPending}>
-            Save vehicle
+          <Button onClick={submit} loading={save.isPending} className="flex-[2] sm:flex-none">
+            <Check className="h-4 w-4" aria-hidden="true" /> Save vehicle
           </Button>
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         {errs.general && <Alert>{errs.general}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Registration number"
-            htmlFor="vh-reg"
-            error={errs.fields.registrationNumber}
-            required
-          >
-            <Input
-              id="vh-reg"
-              value={form.registrationNumber}
-              onChange={set('registrationNumber')}
-              placeholder="RJ 14 PA 1234"
-            />
-          </Field>
-          <Field label="Type" htmlFor="vh-type">
-            <Input
-              id="vh-type"
-              value={form.vehicleType}
-              onChange={set('vehicleType')}
-              placeholder="Bus / Van"
-            />
-          </Field>
-          <Field label="Seats" htmlFor="vh-cap" error={errs.fields.capacity}>
-            <Input
-              id="vh-cap"
-              type="number"
-              min={1}
-              value={form.capacity}
-              onChange={set('capacity')}
-            />
-          </Field>
-          <Field label="Status" htmlFor="vh-status">
-            <Select id="vh-status" value={form.status} onChange={set('status')}>
-              {VEHICLE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s === 'ACTIVE' ? 'Active' : 'Inactive'}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        <FormSection icon={Bus} title="Vehicle details">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="col-span-2">
+              <Field
+                label="Registration number"
+                htmlFor="vh-reg"
+                error={errs.fields.registrationNumber}
+                required
+              >
+                <FieldIcon
+                  lead={
+                    <span
+                      className="rounded border border-ink px-1 text-[10px] font-bold leading-4"
+                      aria-hidden="true"
+                    >
+                      IND
+                    </span>
+                  }
+                >
+                  <Input
+                    id="vh-reg"
+                    value={form.registrationNumber}
+                    onChange={set('registrationNumber')}
+                    placeholder="RJ 14 PA 1234"
+                    autoCapitalize="characters"
+                    className="!pl-14"
+                  />
+                </FieldIcon>
+              </Field>
+            </div>
+            <Field label="Type" htmlFor="vh-type" error={errs.fields.vehicleType}>
+              <FieldIcon lead={<Bus className="h-5 w-5" aria-hidden="true" />}>
+                <Select
+                  id="vh-type"
+                  value={form.vehicleType}
+                  onChange={set('vehicleType')}
+                  className={`!pl-10 [&>option]:text-ink ${form.vehicleType ? '' : 'text-ink-muted'}`}
+                >
+                  <option value="">Bus / Van</option>
+                  {types.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
+              </FieldIcon>
+            </Field>
+            <Field label="Seats" htmlFor="vh-cap" error={errs.fields.capacity}>
+              <FieldIcon lead={<Users className="h-5 w-5" aria-hidden="true" />}>
+                <Input
+                  id="vh-cap"
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={form.capacity}
+                  onChange={set('capacity')}
+                  placeholder="e.g. 40"
+                  className="!pl-10"
+                />
+              </FieldIcon>
+            </Field>
+            <div className="col-span-2">
+              <Field label="Status" htmlFor="vh-status" required>
+                <FieldIcon
+                  lead={
+                    <span
+                      className={`h-3 w-3 rounded-full ${active ? 'bg-green-500' : 'bg-gray-400'}`}
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  <Select
+                    id="vh-status"
+                    value={form.status}
+                    onChange={set('status')}
+                    className="!pl-10"
+                  >
+                    {VEHICLE_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s === 'ACTIVE' ? 'Active' : 'Inactive'}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldIcon>
+              </Field>
+            </div>
+          </div>
+        </FormSection>
 
-        <fieldset className="rounded-xl border border-gray-200 p-4">
-          <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold text-brand-navy">
-            <UserRound className="h-4 w-4" aria-hidden="true" /> Crew
-          </legend>
+        <FormSection icon={Users} title="Crew">
           {noCrewStaff && (
             <div className="mb-3">
               <Alert tone="info">
@@ -952,7 +1018,7 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
               </Alert>
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             <CrewSelect
               id="vh-driver"
               label="Driver"
@@ -976,29 +1042,55 @@ function VehicleModal({ vehicle, onClose }: { vehicle: VehicleItem | null; onClo
               required={active}
             />
           </div>
-        </fieldset>
+          <p className="mt-2 text-xs text-ink-muted">
+            Staff with the designation Driver or Conductor. Drivers need a valid licence.
+          </p>
+        </FormSection>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Insurance valid until" htmlFor="vh-ins">
-            <Input
-              id="vh-ins"
-              type="date"
-              value={form.insuranceExpiry}
-              onChange={set('insuranceExpiry')}
-            />
-          </Field>
-          <Field label="Permit valid until" htmlFor="vh-permit">
-            <Input
-              id="vh-permit"
-              type="date"
-              value={form.permitExpiry}
-              onChange={set('permitExpiry')}
-            />
-          </Field>
-        </div>
-        <Field label="Notes" htmlFor="vh-notes">
-          <Textarea id="vh-notes" rows={2} value={form.notes} onChange={set('notes')} />
-        </Field>
+        <FormSection icon={ShieldCheck} title="Validity & notes">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <Field label="Insurance valid until" htmlFor="vh-ins">
+              <FieldIcon lead={calendar}>
+                <Input
+                  id="vh-ins"
+                  type="date"
+                  value={form.insuranceExpiry}
+                  onChange={set('insuranceExpiry')}
+                  className={dateInput}
+                />
+              </FieldIcon>
+            </Field>
+            <Field label="Permit valid until" htmlFor="vh-permit">
+              <FieldIcon lead={calendar}>
+                <Input
+                  id="vh-permit"
+                  type="date"
+                  value={form.permitExpiry}
+                  onChange={set('permitExpiry')}
+                  className={dateInput}
+                />
+              </FieldIcon>
+            </Field>
+            <div className="col-span-2">
+              <Field label="Notes" htmlFor="vh-notes">
+                <div className="relative">
+                  <AlignLeft
+                    className="pointer-events-none absolute left-3 top-2.5 h-5 w-5 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <Textarea
+                    id="vh-notes"
+                    rows={3}
+                    value={form.notes}
+                    onChange={set('notes')}
+                    placeholder="Add any additional details…"
+                    className="!pl-10"
+                  />
+                </div>
+              </Field>
+            </div>
+          </div>
+        </FormSection>
       </div>
     </Modal>
   );
