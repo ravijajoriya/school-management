@@ -7,7 +7,16 @@ import {
   type IdCardTemplateItem,
   type StudentListItem,
 } from '@school/shared';
-import { ArrowLeft, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronRight,
+  Eye,
+  FileBadge,
+  FilePlus2,
+  Printer,
+  Settings,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -28,7 +37,7 @@ import { usePrivateImage, useSectionOptions, useYearSelection } from '@/features
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, formatDateTime, todayIso } from '@/lib/format';
-import { StudentFinder, Td, Th } from '../components/OpsParts';
+import { OpsPageHeader, StudentFinder, Td, Th } from '../components/OpsParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useCertificate,
@@ -80,22 +89,28 @@ export function CertificatesPage() {
   };
   return (
     <div className="max-w-5xl">
-      <PageHeader
+      <OpsPageHeader
+        icon={FileBadge}
         title="Certificates"
         description="Issue Transfer, Bonafide and Character certificates. Each gets a number and its wording is frozen when issued."
         actions={
           can(PERMISSIONS.CERTIFICATES_TEMPLATES) && (
             <Link
               to="/admin/certificates/templates"
-              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-ink hover:bg-gray-50"
+              className="inline-flex min-w-[13rem] items-center gap-2.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-[15px] font-medium text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy sm:text-sm"
             >
-              Edit templates
+              <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="flex-1">Edit templates</span>
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Link>
           )
         }
       />
-      <Card className="mb-6 p-5">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Issue a certificate</h2>
+      <Card className="mb-3 p-3.5 sm:mb-4 sm:p-5">
+        <h2 className="mb-3 flex items-center gap-2.5 text-[17px] font-bold text-brand-navy">
+          <FilePlus2 className="h-[22px] w-[22px] shrink-0 text-ink" aria-hidden="true" />
+          Issue a certificate
+        </h2>
         {errs.general && (
           <div className="mb-3">
             <Alert>{errs.general}</Alert>
@@ -124,6 +139,8 @@ export function CertificatesPage() {
             onChange={setStudent}
             error={errs.fields.studentId}
             includeLeft
+            required
+            placeholder="Name, admission no. or phone"
           />
           {uses('conduct') && (
             <Field label="Conduct" htmlFor="ci-conduct" error={errs.fields.conduct}>
@@ -144,13 +161,20 @@ export function CertificatesPage() {
               />
             </Field>
           )}
-          <Field label="Date of issue" htmlFor="ci-date">
-            <Input
-              id="ci-date"
-              type="date"
-              value={form.issuedOn}
-              onChange={(e) => setForm({ ...form, issuedOn: e.target.value })}
-            />
+          <Field label="Date of issue" htmlFor="ci-date" error={errs.fields.issuedOn} required>
+            <div className="relative">
+              <CalendarDays
+                className="pointer-events-none absolute left-3 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-ink"
+                aria-hidden="true"
+              />
+              <Input
+                id="ci-date"
+                type="date"
+                value={form.issuedOn}
+                onChange={(e) => setForm({ ...form, issuedOn: e.target.value })}
+                className="relative !pl-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+              />
+            </div>
           </Field>
         </div>
         {template?.code === 'TC' && (
@@ -158,55 +182,66 @@ export function CertificatesPage() {
             A TC needs the student's transfer or withdrawal recorded first, and no fees outstanding.
           </p>
         )}
-        <div className="mt-4">
-          <Button onClick={submit} loading={issue.isPending}>
-            Issue certificate
-          </Button>
-        </div>
+        <Button
+          onClick={submit}
+          loading={issue.isPending}
+          className="mt-4 w-full !py-2.5 sm:w-auto sm:!py-2"
+        >
+          <FilePlus2 className="h-5 w-5" aria-hidden="true" /> Issue certificate
+        </Button>
       </Card>
       <Card>
         {issued.isLoading ? (
           <PageSpinner />
         ) : !issued.data?.items.length ? (
-          <EmptyState title="No certificates issued yet" />
+          <EmptyState icon={FileBadge} title="No certificates issued yet" />
         ) : (
           <>
-            <table className="min-w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <Th>Number</Th>
-                  <Th>Certificate</Th>
-                  <Th>Student</Th>
-                  <Th>Issued</Th>
-                  <Th />
-                </tr>
-              </thead>
-              <tbody className={tbodyClass}>
-                {issued.data.items.map((c) => (
-                  <tr key={c.id}>
-                    <Td className="font-mono text-xs">{c.certificateNumber}</Td>
-                    <Td>{c.snapshot.title}</Td>
-                    <Td>
-                      {c.student.fullName}
-                      <div className="text-xs text-ink-muted">{c.student.admissionNumber}</div>
-                    </Td>
-                    <Td>
-                      {formatDate(c.issuedOn)}
-                      <div className="text-xs text-ink-muted">{c.issuedBy}</div>
-                    </Td>
-                    <Td right>
-                      <Link
-                        to={`/admin/certificates/${c.id}`}
-                        className="text-sm font-medium text-brand-navy hover:underline"
-                      >
-                        View / print
-                      </Link>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="p-2.5 pb-0 sm:p-4 sm:pb-0">
+              <div className="overflow-hidden rounded-lg border border-gray-200">
+                <table className="min-w-full text-sm" aria-label="Issued certificates">
+                  <thead className={theadClass}>
+                    <tr>
+                      <Th>Number</Th>
+                      <Th>Certificate</Th>
+                      <Th>Student</Th>
+                      <Th>Issued on</Th>
+                      <Th />
+                    </tr>
+                  </thead>
+                  <tbody className={tbodyClass}>
+                    {issued.data.items.map((c) => (
+                      <tr key={c.id}>
+                        <Td className="font-mono text-[13px] text-ink">{c.certificateNumber}</Td>
+                        <Td>
+                          <CertificateTypePill code={c.template.code} name={c.template.name} />
+                        </Td>
+                        <Td>
+                          <div className="font-semibold text-ink">{c.student.fullName}</div>
+                          <div className="text-xs text-ink-muted">{c.student.admissionNumber}</div>
+                        </Td>
+                        <Td>
+                          {formatDate(c.issuedOn)}
+                          <div className="text-xs text-ink-muted">{c.issuedBy}</div>
+                        </Td>
+                        <Td right>
+                          <Link
+                            to={`/admin/certificates/${c.id}`}
+                            aria-label={`View / print ${c.certificateNumber}`}
+                            title="View / print"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-ink shadow-sm hover:border-brand-navy/40 hover:text-brand-navy"
+                          >
+                            <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                          </Link>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
             <Pagination
+              className="mt-2.5 border-t border-gray-100 py-3.5 sm:mt-4"
               page={issued.data.page}
               totalPages={issued.data.totalPages}
               total={issued.data.total}
@@ -218,6 +253,27 @@ export function CertificatesPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+const TYPE_PILL: Record<string, [string, string]> = {
+  TC: ['Transfer', 'bg-blue-100 text-blue-800'],
+  BONAFIDE: ['Bonafide', 'bg-violet-100 text-violet-800'],
+  CHARACTER: ['Character', 'bg-green-100 text-green-800'],
+};
+
+/** The certificate kind as a coloured pill (Transfer, Bonafide, Character…). */
+function CertificateTypePill({ code, name }: { code: string; name: string }) {
+  const [label, tone] = TYPE_PILL[code.toUpperCase()] ?? [
+    name.replace(/\s*certificate$/i, ''),
+    'bg-gray-100 text-ink',
+  ];
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${tone}`}
+    >
+      {label}
+    </span>
   );
 }
 
