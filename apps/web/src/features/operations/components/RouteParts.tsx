@@ -1,6 +1,19 @@
-import type { CrewMember, RouteItem } from '@school/shared';
-import { Bus, ChevronRight, Clock, FileText, Pencil, UserRound, Users } from 'lucide-react';
+import type { CrewMember, RouteItem, TransportAssignmentItem } from '@school/shared';
+import {
+  Bus,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  FileText,
+  MapPin,
+  Pencil,
+  UserRound,
+  Users,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { formatDate } from '@/lib/format';
+import { initials } from '@/lib/list-tone';
 
 const crewLine = (v: { driver: CrewMember | null; conductor: CrewMember | null }) =>
   [
@@ -125,5 +138,104 @@ export function RouteCard({ route: r, onEdit }: { route: RouteItem; onEdit?: () 
         </div>
       </div>
     </article>
+  );
+}
+
+/** Transport page title: bus tile, title with the gold underline, description and actions. */
+export function TransportHeader({
+  description,
+  actions,
+}: {
+  description: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-3 sm:mb-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+          <Bus className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            Transport
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+      <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">{description}</p>
+      {actions && <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">{actions}</div>}
+    </div>
+  );
+}
+
+/** A student on school transport: class, route / stop, from and until; `onEnd` shows End. */
+export function RiderCard({
+  rider: a,
+  onEnd,
+}: {
+  rider: TransportAssignmentItem;
+  onEnd?: () => void;
+}) {
+  return (
+    <li className="rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 sm:p-4">
+      <div className="flex items-start gap-3">
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[15px] font-semibold text-blue-700"
+          aria-hidden="true"
+        >
+          {initials(a.student.fullName)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[16px] font-bold leading-snug text-brand-navy sm:text-base">
+            {a.student.fullName}
+          </h2>
+          <p className="text-[13px] text-ink-muted">
+            {a.student.className} – {a.student.sectionName} · {a.student.admissionNumber}
+          </p>
+          <p className="mt-0.5 flex items-start gap-1.5 text-[13px] text-ink-muted">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              {a.route.name}
+              {a.stop && ` · ${a.stop.name}`}
+            </span>
+          </p>
+        </div>
+        {onEnd && (
+          <button
+            type="button"
+            onClick={onEnd}
+            aria-label={`End transport for ${a.student.fullName}`}
+            className="shrink-0 rounded-lg border border-blue-300 bg-white px-4 py-1.5 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-50"
+          >
+            End
+          </button>
+        )}
+      </div>
+      <div className="mt-3 grid grid-cols-2 border-t border-gray-100 pt-3">
+        <div className="flex items-start gap-2.5 pl-1 sm:pl-2">
+          <CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <div>
+            <p className="text-[12.5px] text-ink-muted">From</p>
+            <p className="text-[14px] text-ink">{formatDate(a.startDate)}</p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5 border-l border-gray-200 pl-4 sm:pl-6">
+          <CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <div>
+            <p className="text-[12.5px] text-ink-muted">Until</p>
+            {a.endDate ? (
+              <p className="text-[14px] text-ink">{formatDate(a.endDate)}</p>
+            ) : (
+              <span className="mt-0.5 inline-block rounded-full bg-green-50 px-2.5 py-0.5 text-[13px] font-medium text-green-700">
+                Ongoing
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </li>
   );
 }

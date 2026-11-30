@@ -190,7 +190,9 @@ test.describe('School operations', () => {
     await assign.getByLabel(/^Route/).selectOption({ label: 'Route 1 – Vaishali Nagar (0/12)' });
     await assign.getByLabel('Stop').selectOption({ label: 'Gandhi Path' });
     await page.getByRole('button', { name: 'Assign', exact: true }).click();
-    await expect(page.getByRole('cell', { name: /Aarav Sharma/ })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Students on transport' }).getByRole('listitem'),
+    ).toContainText('Aarav Sharma');
 
     await page
       .getByRole('navigation', { name: 'Transport' })

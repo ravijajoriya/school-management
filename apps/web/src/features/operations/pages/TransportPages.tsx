@@ -26,6 +26,7 @@ import {
   Route as RouteIcon,
   ShieldCheck,
   Trash2,
+  UserPlus,
   UserRound,
   Users,
   Wrench,
@@ -53,7 +54,7 @@ import { errorMessages } from '@/lib/api-client';
 import { formatDate, todayIso } from '@/lib/format';
 import { useRowPages } from '@/lib/use-row-pages';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
-import { RouteCard } from '../components/RouteParts';
+import { RiderCard, RouteCard, TransportHeader } from '../components/RouteParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useAssignTransport,
@@ -135,31 +136,16 @@ export function RoutesPage() {
   const [editing, setEditing] = useState<RouteItem | 'new' | null>(null);
   return (
     <div className="max-w-5xl">
-      <div className="mb-3 sm:mb-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
-            <Bus className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
-              Transport
-            </h1>
-            <span
-              className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
-          Bus routes, stops and who rides them. Transport fees are billed in Fees (a fee plan or a
-          one-off charge).
-        </p>
-        {manage && (
-          <Button onClick={() => setEditing('new')} className="mt-3 min-w-[9.5rem]">
-            <Plus className="h-4 w-4" aria-hidden="true" /> New route
-          </Button>
-        )}
-      </div>
+      <TransportHeader
+        description="Bus routes, stops and who rides them. Transport fees are billed in Fees (a fee plan or a one-off charge)."
+        actions={
+          manage && (
+            <Button onClick={() => setEditing('new')} className="min-w-[9.5rem]">
+              <Plus className="h-4 w-4" aria-hidden="true" /> New route
+            </Button>
+          )
+        }
+      />
       <TransportTabs />
       {routes.isLoading ? (
         <PageSpinner />
@@ -490,13 +476,21 @@ export function TransportStudentsPage() {
   };
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="Transport"
+      <TransportHeader
         description="Students currently using school transport."
         actions={
           <>
-            <ExportButtons report="transport-riders" params={{ routeId: routeId || undefined }} />
-            {manage && <Button onClick={() => setAssigning(true)}>Assign student</Button>}
+            <ExportButtons
+              report="transport-riders"
+              params={{ routeId: routeId || undefined }}
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
+            {manage && (
+              <Button onClick={() => setAssigning(true)}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" /> Assign student
+              </Button>
+            )}
           </>
         }
       />
@@ -506,77 +500,55 @@ export function TransportStudentsPage() {
           <Alert>{error}</Alert>
         </div>
       )}
-      <Card>
-        <div className="border-b border-gray-100 p-4">
-          <Field label="Route" htmlFor="ts-route">
-            <Select
-              id="ts-route"
-              value={routeId}
-              onChange={(e) => {
-                setRouteId(e.target.value);
-                pages.setPage(1);
-              }}
-              className="max-w-xs"
-            >
-              <option value="">All routes</option>
-              {routes.data?.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      <Card className="mb-3 p-3.5 sm:mb-4 sm:p-4">
+        <label htmlFor="ts-route" className="mb-1.5 block text-[14px] font-medium text-ink">
+          Route
+        </label>
+        <div className="relative sm:max-w-sm">
+          <Bus
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Select
+            id="ts-route"
+            value={routeId}
+            onChange={(e) => {
+              setRouteId(e.target.value);
+              pages.setPage(1);
+            }}
+            className="!pl-10"
+          >
+            <option value="">All routes</option>
+            {routes.data?.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.length ? (
-          <EmptyState title="No students assigned" />
-        ) : (
-          <>
-            <table className="min-w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <Th>Student</Th>
-                  <Th>Route / stop</Th>
-                  <Th>From</Th>
-                  <Th>Until</Th>
-                  <Th />
-                </tr>
-              </thead>
-              <tbody className={tbodyClass}>
-                {list.data
-                  .filter((_, i) => pages.onPage(i))
-                  .map((a) => (
-                    <tr key={a.id}>
-                      <Td>
-                        <div className="font-medium text-ink">{a.student.fullName}</div>
-                        <div className="text-xs text-ink-muted">
-                          {a.student.className} – {a.student.sectionName} ·{' '}
-                          {a.student.admissionNumber}
-                        </div>
-                      </Td>
-                      <Td>
-                        {a.route.name}
-                        {a.stop && <div className="text-xs text-ink-muted">{a.stop.name}</div>}
-                      </Td>
-                      <Td>{formatDate(a.startDate)}</Td>
-                      <Td>{a.endDate ? formatDate(a.endDate) : 'Ongoing'}</Td>
-                      <Td right>
-                        {manage && !a.endDate && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => onEnd(a.id, a.student.fullName)}
-                          >
-                            End
-                          </Button>
-                        )}
-                      </Td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+      </Card>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !list.data?.length ? (
+        <Card>
+          <EmptyState icon={Users} title="No students assigned" />
+        </Card>
+      ) : (
+        <>
+          <ul className="grid gap-3 lg:grid-cols-2" aria-label="Students on transport">
+            {list.data
+              .filter((_, i) => pages.onPage(i))
+              .map((a) => (
+                <RiderCard
+                  key={a.id}
+                  rider={a}
+                  onEnd={manage && !a.endDate ? () => onEnd(a.id, a.student.fullName) : undefined}
+                />
+              ))}
+          </ul>
+          <Card className="mt-3 sm:mt-4">
             <Pagination
+              className="py-3.5"
               page={pages.page}
               totalPages={pages.totalPages}
               total={pages.total}
@@ -584,9 +556,9 @@ export function TransportStudentsPage() {
               pageSize={pages.pageSize}
               onPageSizeChange={pages.setPageSize}
             />
-          </>
-        )}
-      </Card>
+          </Card>
+        </>
+      )}
       {assigning && <AssignModal routes={routes.data ?? []} onClose={() => setAssigning(false)} />}
     </div>
   );
