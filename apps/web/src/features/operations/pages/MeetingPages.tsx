@@ -12,10 +12,14 @@ import {
   CalendarDays,
   CircleCheck,
   CircleX,
+  Clock,
+  FileText,
+  MapPin,
   Phone,
   Plus,
   Search,
   SlidersHorizontal,
+  UserRound,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -32,14 +36,16 @@ import {
   PageSpinner,
   Pagination,
   Select,
+  Textarea,
 } from '@/components/ui';
 import { useEmployeeOptions } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
 import { apiClient, errorMessages } from '@/lib/api-client';
 import { useConfirm } from '@/lib/dialogs';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { formatDateTime, fromLocalInput } from '@/lib/format';
+import { formatDateTime, fromLocalInput, todayIso } from '@/lib/format';
 import { MeetingCard } from '../components/MeetingParts';
+import { FieldIcon } from '../components/VehicleParts';
 import { OpsPageHeader, StudentFinder } from '../components/OpsParts';
 import { useFormErrors } from '../ops-utils';
 import { useCreateMeeting, useMeetings, useUpdateMeeting } from '../operations-api';
@@ -289,6 +295,9 @@ function useMyStudents(enabled: boolean) {
   });
 }
 
+const pickerInput =
+  'relative [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0';
+
 function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose: () => void }) {
   const create = useCreateMeeting();
   const staff = useEmployeeOptions();
@@ -298,18 +307,32 @@ function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose
   const [form, setForm] = useState({
     enrolmentId: '',
     teacherEmployeeId: '',
-    meetingAt: '',
+    date: '',
+    time: '',
     venue: '',
     purpose: '',
   });
+  const [today] = useState(todayIso);
+  const icon = (I: typeof CalendarDays) => <I className="h-5 w-5" aria-hidden="true" />;
   const submit = async () => {
     errs.reset();
     const enrolmentId = teacherMode ? form.enrolmentId : (student?.enrolment?.id ?? '');
+    const local = form.date && form.time ? `${form.date}T${form.time}` : '';
+    // Say what's missing in plain words before asking the server.
+    const missing = [
+      !enrolmentId && 'enrolmentId: Choose the student',
+      !teacherMode && !form.teacherEmployeeId && 'teacherEmployeeId: Choose the teacher',
+      !local && 'meetingAt: Choose the date and time',
+    ].filter(Boolean);
+    if (missing.length) {
+      errs.capture({ response: { data: { message: missing } } });
+      return;
+    }
     try {
       await create.mutateAsync({
         enrolmentId,
         teacherEmployeeId: teacherMode ? undefined : form.teacherEmployeeId,
-        meetingAt: fromLocalInput(form.meetingAt) ?? '',
+        meetingAt: fromLocalInput(local) ?? '',
         venue: form.venue,
         purpose: form.purpose,
       });
@@ -321,15 +344,18 @@ function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose
   return (
     <Modal
       open
+      icon={CalendarDays}
+      tone="blue"
       onClose={onClose}
       title="Schedule parent–teacher meeting"
+      description="Create a new parent–teacher meeting."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={create.isPending}>
-            Schedule
+          <Button onClick={submit} loading={create.isPending} className="flex-[1.6] sm:flex-none">
+            <CalendarDays className="h-4 w-4" aria-hidden="true" /> Schedule meeting
           </Button>
         </>
       }
@@ -338,25 +364,28 @@ function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose
         {errs.general && <Alert>{errs.general}</Alert>}
         {teacherMode ? (
           <Field label="Student" htmlFor="ms-student" error={errs.fields.enrolmentId} required>
-            <Select
-              id="ms-student"
-              value={form.enrolmentId}
-              onChange={(e) => setForm({ ...form, enrolmentId: e.target.value })}
-            >
-              <option value="">Choose…</option>
-              {mine.data?.map((r) => (
-                <optgroup
-                  key={r.section.sectionId}
-                  label={`${r.section.className} – ${r.section.sectionName}`}
-                >
-                  {r.students.map((s) => (
-                    <option key={s.enrolmentId} value={s.enrolmentId}>
-                      {s.fullName}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
+            <FieldIcon lead={icon(UserRound)}>
+              <Select
+                id="ms-student"
+                value={form.enrolmentId}
+                onChange={(e) => setForm({ ...form, enrolmentId: e.target.value })}
+                className={`!pl-10 [&>optgroup]:text-ink ${form.enrolmentId ? '' : 'text-ink-muted'}`}
+              >
+                <option value="">Choose student</option>
+                {mine.data?.map((r) => (
+                  <optgroup
+                    key={r.section.sectionId}
+                    label={`${r.section.className} – ${r.section.sectionName}`}
+                  >
+                    {r.students.map((s) => (
+                      <option key={s.enrolmentId} value={s.enrolmentId}>
+                        {s.fullName}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </Select>
+            </FieldIcon>
           </Field>
         ) : (
           <>
@@ -365,6 +394,8 @@ function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose
               value={student}
               onChange={setStudent}
               error={errs.fields.enrolmentId}
+              required
+              placeholder="Name, admission no. or phone"
             />
             <Field
               label="Teacher"
@@ -372,45 +403,86 @@ function ScheduleModal({ teacherMode, onClose }: { teacherMode: boolean; onClose
               error={errs.fields.teacherEmployeeId}
               required
             >
-              <Select
-                id="ms-teacher"
-                value={form.teacherEmployeeId}
-                onChange={(e) => setForm({ ...form, teacherEmployeeId: e.target.value })}
-              >
-                <option value="">Choose…</option>
-                {staff.data?.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName} ({s.designation})
-                  </option>
-                ))}
-              </Select>
+              <FieldIcon lead={icon(UserRound)}>
+                <Select
+                  id="ms-teacher"
+                  value={form.teacherEmployeeId}
+                  onChange={(e) => setForm({ ...form, teacherEmployeeId: e.target.value })}
+                  className={`!pl-10 [&>option]:text-ink ${form.teacherEmployeeId ? '' : 'text-ink-muted'}`}
+                >
+                  <option value="">Choose teacher</option>
+                  {staff.data?.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.fullName} ({s.designation})
+                    </option>
+                  ))}
+                </Select>
+              </FieldIcon>
             </Field>
           </>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date and time" htmlFor="ms-at" error={errs.fields.meetingAt} required>
-            <Input
-              id="ms-at"
-              type="datetime-local"
-              value={form.meetingAt}
-              onChange={(e) => setForm({ ...form, meetingAt: e.target.value })}
-            />
-          </Field>
-          <Field label="Venue" htmlFor="ms-venue">
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium text-ink">
+            Date &amp; time<span className="text-red-600"> *</span>
+          </legend>
+          <div
+            className={`grid grid-cols-2 divide-x rounded-md border bg-white focus-within:border-brand-navy focus-within:ring-2 focus-within:ring-brand-gold/40 ${errs.fields.meetingAt ? 'divide-red-300 border-red-500' : 'divide-gray-200 border-gray-300'}`}
+          >
+            <label className="relative flex min-w-0 items-center gap-2.5 px-3">
+              <CalendarDays className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+              <input
+                type="date"
+                aria-label="Meeting date"
+                min={today}
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={`block w-full min-w-0 border-0 bg-transparent px-0 py-2 text-base text-ink focus:outline-none focus:ring-0 sm:text-sm ${form.date ? '' : 'text-ink-muted'} ${pickerInput}`}
+              />
+            </label>
+            <label className="relative flex min-w-0 items-center gap-2.5 px-3">
+              <Clock className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+              <input
+                type="time"
+                aria-label="Meeting time"
+                step={300}
+                value={form.time}
+                onChange={(e) => setForm({ ...form, time: e.target.value })}
+                className={`block w-full min-w-0 border-0 bg-transparent px-0 py-2 text-base text-ink focus:outline-none focus:ring-0 sm:text-sm ${form.time ? '' : 'text-ink-muted'} ${pickerInput}`}
+              />
+            </label>
+          </div>
+          {errs.fields.meetingAt && (
+            <p className="mt-1 text-xs text-red-600" role="alert">
+              {errs.fields.meetingAt}
+            </p>
+          )}
+        </fieldset>
+        <Field label="Venue" htmlFor="ms-venue">
+          <FieldIcon lead={icon(MapPin)}>
             <Input
               id="ms-venue"
               value={form.venue}
               onChange={(e) => setForm({ ...form, venue: e.target.value })}
               placeholder="Classroom / staff room"
+              className="!pl-10"
             />
-          </Field>
-        </div>
-        <Field label="Purpose" htmlFor="ms-purpose">
-          <Input
-            id="ms-purpose"
-            value={form.purpose}
-            onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-          />
+          </FieldIcon>
+        </Field>
+        <Field label="Purpose" htmlFor="ms-purpose" error={errs.fields.purpose}>
+          <div className="relative">
+            <FileText
+              className="pointer-events-none absolute left-3 top-2.5 h-5 w-5 text-ink"
+              aria-hidden="true"
+            />
+            <Textarea
+              id="ms-purpose"
+              rows={3}
+              value={form.purpose}
+              onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+              placeholder="Meeting purpose (e.g. academic progress, attendance)"
+              className="!pl-10"
+            />
+          </div>
         </Field>
       </div>
     </Modal>

@@ -29,12 +29,16 @@ export function StudentFinder({
   onChange,
   error,
   includeLeft = false,
+  required = false,
+  placeholder = 'Name, admission number or parent phone',
 }: {
   id: string;
   label?: string;
   value: StudentListItem | null;
   onChange: (s: StudentListItem | null) => void;
   error?: string;
+  required?: boolean;
+  placeholder?: string;
   /** Also list students who have left (for TCs and character certificates). */
   includeLeft?: boolean;
 }) {
@@ -47,7 +51,7 @@ export function StudentFinder({
   });
   if (value)
     return (
-      <Field label={label} htmlFor={id} error={error}>
+      <Field label={label} htmlFor={id} error={error} required={required}>
         <div className="flex items-center justify-between gap-3 rounded-md border border-gray-300 bg-surface px-3 py-2 text-sm">
           <div>
             <div className="font-medium text-ink">{value.fullName}</div>
@@ -70,19 +74,19 @@ export function StudentFinder({
       </Field>
     );
   return (
-    <Field label={label} htmlFor={id} error={error}>
+    <Field label={label} htmlFor={id} error={error} required={required}>
       <div className="relative">
         <Search
-          className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted"
+          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
           aria-hidden="true"
         />
         <Input
           id={id}
           type="search"
-          className="pl-9"
+          className="!pl-10"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Name, admission number or parent phone"
+          placeholder={placeholder}
         />
       </div>
       {debounced && (

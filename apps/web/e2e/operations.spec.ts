@@ -280,9 +280,10 @@ test.describe('School operations', () => {
     await expect(teacher).toHaveURL(/\/teacher\/meetings$/);
     await teacher.getByRole('button', { name: 'Schedule meeting' }).click();
     await teacher.getByLabel(/^Student/).selectOption({ label: 'Aarav Sharma' });
-    await teacher.getByLabel(/Date and time/).fill(`${addDays(today(), 3)}T10:30`);
+    await teacher.getByLabel('Meeting date').fill(addDays(today(), 3));
+    await teacher.getByLabel('Meeting time').fill('10:30');
     await teacher.getByLabel('Purpose').fill('Maths progress');
-    await teacher.getByRole('button', { name: 'Schedule', exact: true }).click();
+    await teacher.getByRole('dialog').getByRole('button', { name: 'Schedule meeting' }).click();
     const meeting = teacher
       .getByRole('list', { name: 'Meetings' })
       .getByRole('listitem')
