@@ -80,6 +80,7 @@ export function ReportsPage() {
     },
     { key: 'inventory', note: 'Asset register' },
     { key: 'transport-riders', note: 'Students on each route today' },
+    { key: 'transport-vehicles', note: 'Vehicles with crew, renewal dates and next service' },
     { key: 'complaints', note: 'Complaint register' },
     { key: 'enquiries', note: 'Admission enquiries' },
   ];

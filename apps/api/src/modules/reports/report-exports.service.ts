@@ -505,6 +505,34 @@ export class ReportExportsService {
         );
       },
     }),
+    'transport-vehicles': def({
+      params: z.object({}),
+      build: async () => {
+        const rows = await this.transport.vehicles();
+        return table(
+          'Transport vehicles',
+          [`As of ${schoolDate()}`],
+          [
+            { header: 'Registration no.', value: (x) => x.registrationNumber, width: 16 },
+            { header: 'Type', value: (x) => x.vehicleType },
+            { header: 'Seats', value: (x) => x.capacity },
+            { header: 'Status', value: (x) => (x.status === 'ACTIVE' ? 'Active' : 'Inactive') },
+            { header: 'Routes', value: (x) => x.routes.map((r) => r.name).join(', '), width: 26 },
+            { header: 'Driver', value: (x) => x.driver?.fullName ?? null, width: 20 },
+            { header: 'Driver phone', value: (x) => x.driver?.phone ?? null, width: 14 },
+            { header: 'Licence until', value: (x) => x.driver?.licenceExpiry ?? null },
+            { header: 'Conductor', value: (x) => x.conductor?.fullName ?? null, width: 20 },
+            { header: 'Conductor phone', value: (x) => x.conductor?.phone ?? null, width: 14 },
+            { header: 'Insurance until', value: (x) => x.insuranceExpiry },
+            { header: 'Permit until', value: (x) => x.permitExpiry },
+            { header: 'Last service', value: (x) => x.lastService?.serviceDate ?? null },
+            { header: 'Next service (km)', value: (x) => x.nextServiceKm },
+            { header: 'Next service by', value: (x) => x.nextServiceDate },
+          ],
+          rows,
+        );
+      },
+    }),
     complaints: def({
       params: z.object({ status: z.enum(COMPLAINT_STATUSES).optional() }),
       build: async (p) => {

@@ -143,7 +143,9 @@ test.describe('School operations', () => {
     await page.getByLabel(/^Conductor/).selectOption({ label: 'Gopal Saini' });
     await page.getByRole('button', { name: 'Save vehicle' }).click();
     await expect(page.getByRole('link', { name: 'RJ 14 PA 1234' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: /Bhanwar Singh/ })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Vehicles' }).getByRole('listitem').first(),
+    ).toContainText('Bhanwar Singh');
 
     // Service history: one service with a part; the crew is ticked as having gone along.
     await page.getByRole('link', { name: 'RJ 14 PA 1234' }).click();

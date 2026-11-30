@@ -24,6 +24,7 @@ import {
   Plus,
   Printer,
   Route as RouteIcon,
+  Search,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -32,7 +33,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import {
   Alert,
   Badge,
@@ -55,6 +56,7 @@ import { formatDate, todayIso } from '@/lib/format';
 import { useRowPages } from '@/lib/use-row-pages';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
 import { RiderCard, RouteCard, TransportHeader } from '../components/RouteParts';
+import { VehicleCard } from '../components/VehicleParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useAssignTransport,
@@ -697,128 +699,81 @@ function VehicleAlerts({ v }: { v: VehicleItem }) {
 }
 
 export function VehiclesPage() {
-  const navigate = useNavigate();
   const { can } = useAuth();
   const manage = can(PERMISSIONS.TRANSPORT_MANAGE);
   const vehicles = useVehicles();
   const [editing, setEditing] = useState<VehicleItem | 'new' | null>(null);
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase().replace(/\s+/g, '');
+  const list = (vehicles.data ?? []).filter(
+    (v) =>
+      !needle ||
+      [v.registrationNumber, v.vehicleType, v.driver?.fullName, v.conductor?.fullName]
+        .filter(Boolean)
+        .join('|')
+        .toLowerCase()
+        .replace(/\s+/g, '')
+        .includes(needle),
+  );
   return (
     <div className="max-w-6xl">
-      <PageHeader
-        title="Transport"
-        icon={Bus}
+      <TransportHeader
         description="School buses and vans with their driver and conductor, renewal dates and service history."
         actions={
-          manage && (
-            <Button onClick={() => setEditing('new')}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> New vehicle
-            </Button>
-          )
+          <>
+            <ExportButtons
+              report="transport-vehicles"
+              size="md"
+              className="contents [&_button]:min-w-[5.5rem]"
+            />
+            {manage && (
+              <Button onClick={() => setEditing('new')} className="ml-auto sm:ml-0">
+                <Plus className="h-4 w-4" aria-hidden="true" /> New vehicle
+              </Button>
+            )}
+          </>
         }
       />
       <TransportTabs />
-      <Card className="overflow-x-auto">
-        {vehicles.isLoading ? (
-          <PageSpinner />
-        ) : !vehicles.data?.length ? (
+      {vehicles.isLoading ? (
+        <PageSpinner />
+      ) : !vehicles.data?.length ? (
+        <Card>
           <EmptyState icon={Bus} title="No vehicles yet" />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Vehicle</Th>
-                <Th>Driver</Th>
-                <Th>Conductor</Th>
-                <Th>Next service</Th>
-                <Th>Insurance / permit</Th>
-                <Th>Status</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {vehicles.data.map((v) => (
-                <tr
+        </Card>
+      ) : (
+        <>
+          <div className="relative mb-3 sm:mb-4 sm:max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search vehicle, driver or number"
+              aria-label="Search vehicle, driver or number"
+              className="!pl-10"
+            />
+          </div>
+          {list.length === 0 ? (
+            <Card>
+              <EmptyState icon={Bus} title="No vehicle matches your search" />
+            </Card>
+          ) : (
+            <ul className="grid gap-3 lg:grid-cols-2" aria-label="Vehicles">
+              {list.map((v) => (
+                <VehicleCard
                   key={v.id}
-                  className="cursor-pointer hover:bg-surface/60"
-                  onClick={() => navigate(`/admin/transport/vehicles/${v.id}`)}
-                >
-                  <Td>
-                    <Link
-                      to={`/admin/transport/vehicles/${v.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="whitespace-nowrap font-mono font-medium text-brand-navy hover:underline"
-                    >
-                      {v.registrationNumber}
-                    </Link>
-                    <div className="text-xs text-ink-muted">
-                      {[v.vehicleType, v.capacity ? `${v.capacity} seats` : null]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
-                    </div>
-                  </Td>
-                  <Td>
-                    {v.driver ? (
-                      <>
-                        <div className="text-ink">{v.driver.fullName}</div>
-                        <div className="text-xs text-ink-muted">{v.driver.phone ?? '—'}</div>
-                      </>
-                    ) : (
-                      <span className="text-red-700">Not set</span>
-                    )}
-                  </Td>
-                  <Td>
-                    {v.conductor ? (
-                      <>
-                        <div className="text-ink">{v.conductor.fullName}</div>
-                        <div className="text-xs text-ink-muted">{v.conductor.phone ?? '—'}</div>
-                      </>
-                    ) : (
-                      <span className="text-red-700">Not set</span>
-                    )}
-                  </Td>
-                  <Td>
-                    {v.nextServiceKm || v.nextServiceDate ? (
-                      <>
-                        {v.nextServiceKm && (
-                          <div className="whitespace-nowrap">At {km(v.nextServiceKm)}</div>
-                        )}
-                        {v.nextServiceDate && (
-                          <div className="whitespace-nowrap text-xs text-ink-muted">
-                            By {formatDate(v.nextServiceDate)}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-ink-muted">No record</span>
-                    )}
-                  </Td>
-                  <Td>
-                    <div>{formatDate(v.insuranceExpiry)}</div>
-                    <div className="text-xs text-ink-muted">{formatDate(v.permitExpiry)}</div>
-                  </Td>
-                  <Td>
-                    <VehicleAlerts v={v} />
-                  </Td>
-                  <Td right>
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditing(v);
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                      </Button>
-                    )}
-                  </Td>
-                </tr>
+                  vehicle={v}
+                  onEdit={manage ? () => setEditing(v) : undefined}
+                />
               ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+            </ul>
+          )}
+        </>
+      )}
       {editing && (
         <VehicleModal
           vehicle={editing === 'new' ? null : editing}
