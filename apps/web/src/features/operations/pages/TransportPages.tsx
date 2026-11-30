@@ -51,6 +51,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, todayIso } from '@/lib/format';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
+import { RouteCard } from '../components/RouteParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useAssignTransport,
@@ -96,20 +97,20 @@ function TransportTabs() {
   return (
     <nav
       aria-label="Transport"
-      className="mb-5 inline-flex gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200 print:hidden"
+      className="mb-3 flex w-full gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-200 sm:mb-5 sm:inline-flex sm:w-auto print:hidden"
     >
       {tabs.map((t) => (
         <Link
           key={t.to}
           to={t.to}
           aria-current={t.active ? 'page' : undefined}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-[14px] font-medium transition-colors sm:flex-none sm:px-4 sm:text-sm ${
             t.active
               ? 'bg-brand-navy text-white shadow-sm'
               : 'text-ink-muted hover:bg-brand-gold-light hover:text-brand-navy'
           }`}
         >
-          <t.icon className="h-4 w-4" aria-hidden="true" />
+          <t.icon className="h-[18px] w-[18px] sm:h-4 sm:w-4" aria-hidden="true" />
           {t.label}
         </Link>
       ))}
@@ -132,18 +133,31 @@ export function RoutesPage() {
   const [editing, setEditing] = useState<RouteItem | 'new' | null>(null);
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="Transport"
-        icon={Bus}
-        description="Bus routes, stops and who rides them. Transport fees are billed in Fees (a fee plan or a one-off charge)."
-        actions={
-          manage && (
-            <Button onClick={() => setEditing('new')}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> New route
-            </Button>
-          )
-        }
-      />
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+            <Bus className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+              Transport
+            </h1>
+            <span
+              className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Bus routes, stops and who rides them. Transport fees are billed in Fees (a fee plan or a
+          one-off charge).
+        </p>
+        {manage && (
+          <Button onClick={() => setEditing('new')} className="mt-3 min-w-[9.5rem]">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New route
+          </Button>
+        )}
+      </div>
       <TransportTabs />
       {routes.isLoading ? (
         <PageSpinner />
@@ -156,57 +170,9 @@ export function RoutesPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
           {routes.data.map((r) => (
-            <Card key={r.id} className="p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-brand-navy">{r.name}</h2>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
-                    <Bus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {r.vehicle ? r.vehicle.registrationNumber : 'No vehicle'}
-                  </p>
-                  {r.vehicle && (
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
-                      <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                      {crewLine(r.vehicle)}
-                    </p>
-                  )}
-                </div>
-                {!r.isActive && <Badge>Inactive</Badge>}
-              </div>
-              <ol className="mt-3 space-y-1 text-sm">
-                {r.stops.map((s) => (
-                  <li key={s.id} className="flex justify-between gap-2">
-                    <span>
-                      {s.sequenceNo}. {s.name}
-                    </span>
-                    <span className="text-xs text-ink-muted">
-                      {s.pickupTime ?? '—'} / {s.dropTime ?? '—'} · {s.students}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-sm">
-                  <strong>{r.students}</strong> student{r.students === 1 ? '' : 's'}
-                  {r.vehicle?.capacity ? ` of ${r.vehicle.capacity} seats` : ''}
-                </span>
-                <div className="flex gap-2">
-                  <Link
-                    to={`/admin/transport/routes/${r.id}`}
-                    className="rounded-md px-3 py-1.5 text-xs font-medium text-brand-navy hover:bg-brand-gold-light"
-                  >
-                    Route sheet
-                  </Link>
-                  {manage && (
-                    <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Card>
+            <RouteCard key={r.id} route={r} onEdit={manage ? () => setEditing(r) : undefined} />
           ))}
         </div>
       )}
