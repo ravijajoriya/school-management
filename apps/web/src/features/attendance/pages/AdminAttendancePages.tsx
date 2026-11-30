@@ -1,4 +1,4 @@
-import { ATTENDANCE_LOW_THRESHOLD } from '@school/shared';
+import { ATTENDANCE_LOW_THRESHOLD, type MonthlyReportRow } from '@school/shared';
 import {
   CalendarDays,
   ChevronDown,
@@ -8,23 +8,15 @@ import {
   Clock,
   Filter,
   Search,
+  TrendingUp,
+  UserRoundX,
   GraduationCap,
   Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import {
-  Alert,
-  Badge,
-  Card,
-  EmptyState,
-  Field,
-  Input,
-  PageHeader,
-  PageSpinner,
-  Select,
-} from '@/components/ui';
+import { useSearchParams } from 'react-router';
+import { Alert, Card, EmptyState, Field, Input, PageSpinner, Select } from '@/components/ui';
 import { HeroCard } from '@/components/common/HeroCard';
 import { YearPicker } from '@/features/admin/components/YearPicker';
 import { useSectionOptions, useYearSelection } from '@/features/admin/people-api';
@@ -32,8 +24,9 @@ import { errorMessages } from '@/lib/api-client';
 import { todayIso } from '@/lib/format';
 import { useDailyReport, useMonthlyReport } from '../attendance-api';
 import { AttendanceSheetPanel } from '../components/AttendanceSheetPanel';
-import { PercentBadge, RegisterActions, RegisterPanel } from '../components/AttendanceReports';
+import { RegisterActions, RegisterPanel } from '../components/AttendanceReports';
 import { DailyClassRow, SummaryTile } from '../components/DailyReportParts';
+import { MonthlyClassRow, MonthStatTile } from '../components/MonthlyReportParts';
 
 /** Reads/writes query-string filters so report rows can link straight to a sheet or register. */
 function useParam(key: string, fallback = '') {
@@ -282,71 +275,109 @@ function AttendanceTitle({ title, children }: { title: string; children: ReactNo
 
 export function MonthlyAttendancePage() {
   const [month, setMonth] = useParam('month', todayIso().slice(0, 7));
+  const [q, setQ] = useState('');
   const report = useMonthlyReport(month);
+  const r = report.data;
+  const all = r?.rows ?? [];
+  const needle = q.trim().toLowerCase();
+  const rows = all.filter(
+    (row) =>
+      !needle ||
+      `${row.className} – ${row.sectionName} ${row.className} ${row.sectionName}`
+        .toLowerCase()
+        .includes(needle),
+  );
+  const overall = overallAverage(all);
+  const below = all.reduce((n, row) => n + row.lowAttendance, 0);
   return (
-    <div>
-      <PageHeader
-        title="Monthly attendance"
-        description={`Average attendance per class for the month, and how many students are below ${ATTENDANCE_LOW_THRESHOLD}%.`}
-        actions={
-          <Input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            aria-label="Month"
-            className="max-w-[180px]"
-          />
-        }
-      />
+    <div className="mx-auto max-w-4xl">
+      <AttendanceTitle title="Monthly attendance">
+        Average attendance per class for the month, and how many students are below{' '}
+        {ATTENDANCE_LOW_THRESHOLD}%.
+      </AttendanceTitle>
+      <label className="relative mb-3 flex w-full max-w-[17rem] items-center gap-2.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 focus-within:border-brand-navy focus-within:ring-2 focus-within:ring-brand-gold/40 sm:mb-4">
+        <span className="sr-only">Month</span>
+        <CalendarDays className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+        <input
+          type="month"
+          value={month}
+          onChange={(e) => e.target.value && setMonth(e.target.value)}
+          className="block w-full min-w-0 border-0 bg-transparent p-0 text-base text-ink focus:outline-none focus:ring-0 sm:text-sm [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+        />
+        <ChevronDown className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+      </label>
       {report.isLoading ? (
         <PageSpinner />
-      ) : report.isError || !report.data ? (
+      ) : report.isError || !r ? (
         <Alert>{errorMessages(report.error)[0]}</Alert>
-      ) : !report.data.academicYear ? (
-        <EmptyState title="No academic year covers this month" />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Class</th>
-                <th className="px-4 py-3 font-medium">Students</th>
-                <th className="px-4 py-3 font-medium">Days marked</th>
-                <th className="px-4 py-3 font-medium">Average</th>
-                <th className="px-4 py-3 font-medium">Below {ATTENDANCE_LOW_THRESHOLD}%</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {report.data.rows.map((row) => (
-                <tr key={row.sectionId}>
-                  <td className="px-4 py-3 font-medium text-ink">
-                    {row.className} – {row.sectionName}
-                  </td>
-                  <td className="px-4 py-3">{row.students}</td>
-                  <td className="px-4 py-3">{row.workingDays}</td>
-                  <td className="px-4 py-3">
-                    <PercentBadge value={row.averagePercentage} />
-                  </td>
-                  <td className="px-4 py-3">
-                    {row.lowAttendance ? <Badge tone="red">{row.lowAttendance}</Badge> : '0'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link
-                      to={`/admin/attendance/register?sectionId=${row.sectionId}&month=${month}`}
-                      className="text-sm text-brand-navy hover:underline"
-                    >
-                      Register
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      ) : !r.academicYear ? (
+        <Card>
+          <EmptyState icon={CalendarDays} title="No academic year covers this month" />
         </Card>
+      ) : (
+        <>
+          <section
+            aria-label="Month summary"
+            className="mb-3 grid grid-cols-3 gap-2 rounded-xl border border-gray-200/80 bg-white p-2.5 shadow-sm shadow-gray-200/50 sm:mb-4 sm:gap-3 sm:p-4"
+          >
+            <MonthStatTile icon={Users} label="Total classes" value={all.length} tone="blue" />
+            <MonthStatTile
+              icon={TrendingUp}
+              label="Overall average"
+              value={overall === null ? '—' : `${overall}%`}
+              tone="green"
+            />
+            <MonthStatTile
+              icon={UserRoundX}
+              label={`Below ${ATTENDANCE_LOW_THRESHOLD}%`}
+              value={below}
+              tone="red"
+            />
+          </section>
+          <div className="relative mb-2.5 sm:mb-3">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search class"
+              aria-label="Search class"
+              className="!pl-10"
+            />
+          </div>
+          {rows.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={Users}
+                title={all.length ? 'No class matches your search' : 'No classes this year'}
+              />
+            </Card>
+          ) : (
+            <ul className="space-y-2" aria-label="Classes">
+              {rows.map((row) => (
+                <MonthlyClassRow key={row.sectionId} row={row} month={month} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
+}
+
+/** Average of the class averages, weighted by students (classes with no attendance are skipped). */
+function overallAverage(rows: MonthlyReportRow[]): number | null {
+  let weight = 0;
+  let sum = 0;
+  for (const row of rows) {
+    if (row.averagePercentage === null || row.students === 0) continue;
+    weight += row.students;
+    sum += row.averagePercentage * row.students;
+  }
+  return weight ? Math.round((sum / weight) * 10) / 10 : null;
 }
 
 export function AttendanceRegisterPage() {
