@@ -6,10 +6,23 @@ import {
   type ComponentType,
   type PayrollRecordItem,
   type PayrollRunItem,
+  type PayrollRunListItem,
   type PayrollStatus,
   type SalaryComponentItem,
 } from '@school/shared';
-import { ArrowLeft, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  CalendarDays,
+  ChevronRight,
+  CircleCheck,
+  History,
+  PencilLine,
+  Play,
+  Printer,
+  SlidersHorizontal,
+  Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -30,7 +43,7 @@ import { useEmployeeOptions } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, formatDateTime, todayIso } from '@/lib/format';
-import { Td, Th } from '../components/OpsParts';
+import { OpsPageHeader, Td, Th } from '../components/OpsParts';
 import { monthName, tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useMyPayslips,
@@ -71,31 +84,42 @@ export function PayrollRunsPage() {
   };
   return (
     <div className="max-w-4xl">
-      <PageHeader
+      <OpsPageHeader
+        icon={Wallet}
         title="Payroll"
         description="Monthly salaries. Each month starts from the previous month's amounts; edit what changed, approve, then mark as paid."
         actions={
           <Link
             to="/admin/payroll/components"
-            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-ink hover:bg-gray-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-[15px] font-medium text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy sm:text-sm"
           >
-            Salary components
+            <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" /> Salary components
           </Link>
         }
       />
       {manage && (
-        <Card className="mb-4 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Month" htmlFor="pr-month">
-              <Input
-                id="pr-month"
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-              />
-            </Field>
-            <Button onClick={create} loading={action.isPending} disabled={!month}>
-              Prepare payroll
+        <Card className="mb-3 p-3.5 sm:mb-4 sm:p-5">
+          <label
+            htmlFor="pr-month"
+            className="mb-2 flex items-center gap-2.5 text-[15px] font-medium text-ink"
+          >
+            <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" /> Payroll month
+          </label>
+          <div className="flex gap-2.5 sm:gap-3">
+            <Input
+              id="pr-month"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="relative min-w-0 flex-1 sm:max-w-xs [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+            />
+            <Button
+              onClick={create}
+              loading={action.isPending}
+              disabled={!month}
+              className="shrink-0"
+            >
+              <Play className="h-4 w-4" aria-hidden="true" /> Prepare payroll
             </Button>
           </div>
           {error && (
@@ -105,44 +129,67 @@ export function PayrollRunsPage() {
           )}
         </Card>
       )}
-      <Card>
+      <section
+        aria-labelledby="pr-history"
+        className="rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 sm:p-5"
+      >
+        <h2
+          id="pr-history"
+          className="mb-3 flex items-center gap-2.5 text-[17px] font-bold text-brand-navy"
+        >
+          <History className="h-[22px] w-[22px] shrink-0 text-amber-500" aria-hidden="true" />
+          Payroll history
+        </h2>
         {runs.isLoading ? (
           <PageSpinner />
         ) : !runs.data?.length ? (
-          <EmptyState title="No payroll yet" />
+          <EmptyState icon={Wallet} title="No payroll yet" />
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Month</Th>
-                <Th right>Staff</Th>
-                <Th right>Net pay</Th>
-                <Th>Status</Th>
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {runs.data.map((r) => (
-                <tr key={r.id}>
-                  <Td>
-                    <Link
-                      to={`/admin/payroll/${r.id}`}
-                      className="font-medium text-brand-navy hover:underline"
-                    >
-                      {monthName(r.month)}
-                    </Link>
-                  </Td>
-                  <Td right>{r.employees}</Td>
-                  <Td right>{formatRupees(r.net)}</Td>
-                  <Td>
-                    <Badge tone={STATUS_TONE[r.status]}>{PAYROLL_STATUS_LABELS[r.status]}</Badge>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="space-y-2.5" aria-label="Payroll months">
+            {runs.data.map((r) => (
+              <PayrollRunRow key={r.id} run={r} />
+            ))}
+          </ul>
         )}
-      </Card>
+      </section>
     </div>
+  );
+}
+
+const RUN_LOOK: Record<PayrollStatus, [typeof Wallet, string]> = {
+  DRAFT: [PencilLine, 'bg-amber-100 text-amber-800'],
+  APPROVED: [BadgeCheck, 'bg-blue-100 text-blue-800'],
+  PAID: [CircleCheck, 'bg-green-100 text-green-800'],
+};
+
+/** One payroll month: staff count, net pay and status; opens the month. */
+function PayrollRunRow({ run: r }: { run: PayrollRunListItem }) {
+  const [Icon, pill] = RUN_LOOK[r.status];
+  return (
+    <li>
+      <Link
+        to={`/admin/payroll/${r.id}`}
+        className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition-colors hover:border-brand-navy/30 hover:bg-surface sm:p-3.5"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <CalendarDays className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-bold text-brand-navy">{monthName(r.month)}</span>
+          <span className="block text-[13px] text-ink-muted">
+            <span className="whitespace-nowrap">{r.employees} staff</span> ·{' '}
+            <span className="whitespace-nowrap">Net pay {formatRupees(r.net)}</span>
+          </span>
+        </span>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${pill}`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+          {PAYROLL_STATUS_LABELS[r.status]}
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }
 
