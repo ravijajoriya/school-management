@@ -8,10 +8,13 @@ import {
   type StudentListItem,
 } from '@school/shared';
 import {
+  AlignLeft,
   ArrowLeft,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronRight,
+  Droplet,
   ExternalLink,
   Eye,
   FileBadge,
@@ -22,10 +25,17 @@ import {
   IdCard,
   Info,
   Layers,
+  MapPin,
+  Palette,
   Pencil,
+  Phone,
   Plus,
   Printer,
   Settings,
+  ShieldCheck,
+  SquareUser,
+  Type,
+  Users,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -48,6 +58,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, formatDateTime, todayIso } from '@/lib/format';
 import { OpsPageHeader, StudentFinder, Td, Th } from '../components/OpsParts';
+import { FieldIcon } from '../components/VehicleParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
 import {
   useCertificate,
@@ -863,17 +874,21 @@ function IdTemplateModal({
       errs.capture(e);
     }
   };
+  const custom = !CARD_COLOURS.includes(form.layout.color.toLowerCase());
+  const lead = (I: typeof IdCard) => <I className="h-5 w-5" aria-hidden="true" />;
   return (
     <Modal
       open
+      icon={IdCard}
+      tone="blue"
       onClose={onClose}
       title={template ? `Edit ${template.name}` : 'New ID card design'}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={save.isPending}>
+          <Button onClick={submit} loading={save.isPending} className="flex-1 sm:flex-none">
             Save
           </Button>
         </>
@@ -883,82 +898,172 @@ function IdTemplateModal({
         {errs.general && <Alert>{errs.general}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" htmlFor="it-name" error={errs.fields.name} required>
-            <Input
-              id="it-name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
+            <FieldIcon lead={lead(Type)}>
+              <Input
+                id="it-name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g. Student ID card"
+                className="!pl-10"
+              />
+            </FieldIcon>
           </Field>
           <Field label="For" htmlFor="it-aud">
-            <Select
-              id="it-aud"
-              value={form.audience}
-              onChange={(e) =>
-                setForm({ ...form, audience: e.target.value as 'STUDENT' | 'STAFF' })
-              }
+            <FieldIcon lead={lead(Users)}>
+              <Select
+                id="it-aud"
+                value={form.audience}
+                onChange={(e) =>
+                  setForm({ ...form, audience: e.target.value as 'STUDENT' | 'STAFF' })
+                }
+                className="!pl-10"
+              >
+                {ID_CARD_AUDIENCES.map((a) => (
+                  <option key={a} value={a}>
+                    {a === 'STUDENT' ? 'Students' : 'Staff'}
+                  </option>
+                ))}
+              </Select>
+            </FieldIcon>
+          </Field>
+        </div>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium text-ink">Colour</legend>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-surface p-2.5 sm:gap-2.5">
+            {CARD_COLOURS.map((c) => {
+              const on = form.layout.color.toLowerCase() === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setLayout({ color: c })}
+                  aria-pressed={on}
+                  aria-label={`Colour ${c}`}
+                  className={`flex h-[34px] w-[34px] items-center justify-center rounded-lg transition-shadow sm:h-10 sm:w-10 ${on ? 'ring-2 ring-blue-500 ring-offset-2' : 'hover:ring-2 hover:ring-gray-300 hover:ring-offset-1'}`}
+                  style={{ background: c }}
+                >
+                  {on && <Check className="h-5 w-5 text-white" aria-hidden="true" />}
+                </button>
+              );
+            })}
+            <label
+              className={`relative ml-auto inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border bg-white px-2.5 text-[13px] font-medium text-ink shadow-sm sm:h-10 sm:gap-2 sm:px-3 sm:text-sm ${custom ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-gray-200 hover:border-brand-navy/40'}`}
             >
-              {ID_CARD_AUDIENCES.map((a) => (
-                <option key={a} value={a}>
-                  {a === 'STUDENT' ? 'Students' : 'Staff'}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Colour" htmlFor="it-color">
-            <Input
-              id="it-color"
-              type="color"
-              value={form.layout.color}
-              onChange={(e) => setLayout({ color: e.target.value })}
-            />
-          </Field>
+              {custom ? (
+                <span
+                  className="h-4 w-4 rounded ring-1 ring-black/10"
+                  style={{ background: form.layout.color }}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Palette className="h-[18px] w-[18px]" aria-hidden="true" />
+              )}
+              Custom
+              <input
+                id="it-color"
+                type="color"
+                value={form.layout.color}
+                onChange={(e) => setLayout({ color: e.target.value })}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                aria-label="Custom colour"
+              />
+            </label>
+          </div>
+        </fieldset>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Valid until (printed)" htmlFor="it-valid">
-            <Input
-              id="it-valid"
-              value={form.layout.validity}
-              onChange={(e) => setLayout({ validity: e.target.value })}
-              placeholder="March 2027"
-            />
+            <FieldIcon lead={lead(CalendarDays)}>
+              <Input
+                id="it-valid"
+                value={form.layout.validity}
+                onChange={(e) => setLayout({ validity: e.target.value })}
+                placeholder="March 2027"
+                className="!pl-10"
+              />
+            </FieldIcon>
+          </Field>
+          <Field label="Footer text" htmlFor="it-footer">
+            <FieldIcon lead={lead(AlignLeft)}>
+              <Input
+                id="it-footer"
+                value={form.layout.footerText}
+                onChange={(e) => setLayout({ footerText: e.target.value })}
+                className="!pl-10"
+              />
+            </FieldIcon>
           </Field>
         </div>
-        <Field label="Footer text" htmlFor="it-footer">
-          <Input
-            id="it-footer"
-            value={form.layout.footerText}
-            onChange={(e) => setLayout({ footerText: e.target.value })}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Checkbox
-            label="Photo"
-            checked={form.layout.showPhoto}
-            onChange={(e) => setLayout({ showPhoto: e.target.checked })}
-          />
-          <Checkbox
-            label="Blood group"
-            checked={form.layout.showBloodGroup}
-            onChange={(e) => setLayout({ showBloodGroup: e.target.checked })}
-          />
-          <Checkbox
-            label="Phone"
-            checked={form.layout.showGuardianPhone}
-            onChange={(e) => setLayout({ showGuardianPhone: e.target.checked })}
-          />
-          <Checkbox
-            label="Address"
-            checked={form.layout.showAddress}
-            onChange={(e) => setLayout({ showAddress: e.target.checked })}
-          />
-        </div>
-        {template && (
-          <Checkbox
-            label="Active"
-            checked={form.isActive}
-            onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-          />
-        )}
+        <section className="overflow-hidden rounded-xl border border-gray-200/80 bg-white">
+          <h3 className="flex items-center gap-2.5 bg-blue-50/70 px-3.5 py-2.5 text-[15px] font-bold text-brand-navy">
+            <Layers className="h-5 w-5 shrink-0" aria-hidden="true" /> Include on card
+          </h3>
+          <div className="grid grid-cols-2 gap-2 p-2.5 sm:p-3">
+            <ToggleTile
+              icon={SquareUser}
+              label="Photo"
+              checked={form.layout.showPhoto}
+              onChange={(v) => setLayout({ showPhoto: v })}
+            />
+            <ToggleTile
+              icon={Droplet}
+              label="Blood group"
+              checked={form.layout.showBloodGroup}
+              onChange={(v) => setLayout({ showBloodGroup: v })}
+            />
+            <ToggleTile
+              icon={Phone}
+              label="Phone"
+              checked={form.layout.showGuardianPhone}
+              onChange={(v) => setLayout({ showGuardianPhone: v })}
+            />
+            <ToggleTile
+              icon={MapPin}
+              label="Address"
+              checked={form.layout.showAddress}
+              onChange={(v) => setLayout({ showAddress: v })}
+            />
+            {template && (
+              <ToggleTile
+                icon={ShieldCheck}
+                label="Active"
+                checked={form.isActive}
+                onChange={(v) => setForm({ ...form, isActive: v })}
+              />
+            )}
+          </div>
+        </section>
       </div>
     </Modal>
+  );
+}
+
+const CARD_COLOURS = ['#1e3a5f', '#7a2e2e', '#2f7d32', '#6b2fb3', '#2c8c84', '#d9771e'];
+
+/** A tick box drawn as a tile with an icon (tinted when ticked). */
+function ToggleTile({
+  icon: Icon,
+  label,
+  checked,
+  onChange,
+}: {
+  icon: typeof IdCard;
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label
+      className={`flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2.5 text-[14px] sm:gap-2 sm:text-[14.5px] font-medium text-ink transition-colors ${checked ? 'border-blue-100 bg-blue-50' : 'border-gray-200 bg-white hover:bg-surface'}`}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-5 w-5 shrink-0 rounded border-gray-300 accent-brand-navy"
+      />
+      <Icon className="h-5 w-5 shrink-0 text-brand-navy" aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </label>
   );
 }
 
