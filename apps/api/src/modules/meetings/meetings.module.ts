@@ -112,10 +112,27 @@ export class MeetingsService {
 
   async list(q: ListMeetingsQuery, actor: RequestUser): Promise<Paginated<MeetingItem>> {
     const own = await this.viewScope(actor);
+    const words = (q.search ?? '').split(/\s+/).filter(Boolean);
+    const like = (w: string) => ({ contains: w, mode: 'insensitive' as const });
     const where: Prisma.ParentTeacherMeetingWhereInput = {
       status: q.status,
       teacherEmployeeId: own ?? undefined,
       meetingAt: dayRange(q.from, q.to),
+      // Every word must match the student, their primary parent or the teacher.
+      AND: words.map((w) => ({
+        OR: [
+          { enrolment: { student: { firstName: like(w) } } },
+          { enrolment: { student: { middleName: like(w) } } },
+          { enrolment: { student: { lastName: like(w) } } },
+          {
+            enrolment: {
+              student: { guardians: { some: { isPrimary: true, fullName: like(w) } } },
+            },
+          },
+          { teacher: { firstName: like(w) } },
+          { teacher: { lastName: like(w) } },
+        ],
+      })),
     };
     const [rows, total] = await Promise.all([
       this.prisma.parentTeacherMeeting.findMany({

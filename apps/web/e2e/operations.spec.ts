@@ -283,11 +283,16 @@ test.describe('School operations', () => {
     await teacher.getByLabel(/Date and time/).fill(`${addDays(today(), 3)}T10:30`);
     await teacher.getByLabel('Purpose').fill('Maths progress');
     await teacher.getByRole('button', { name: 'Schedule', exact: true }).click();
-    await expect(teacher.getByRole('cell', { name: /Aarav Sharma/ })).toBeVisible();
-    await teacher.getByRole('button', { name: 'Update' }).click();
+    const meeting = teacher
+      .getByRole('list', { name: 'Meetings' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Aarav Sharma' });
+    await expect(meeting).toContainText('Scheduled');
+    await meeting.getByRole('button', { name: /^Update meeting/ }).click();
     await teacher.getByLabel(/What was discussed/).fill('Agreed on extra practice.');
     await teacher.getByRole('button', { name: 'Mark as held' }).click();
-    await teacher.getByLabel('Show').selectOption('');
-    await expect(teacher.getByRole('row', { name: /Aarav Sharma/ })).toContainText('Completed');
+    await expect(meeting).toContainText('Completed');
+    await teacher.getByRole('button', { name: 'Completed', exact: true }).click();
+    await expect(meeting).toContainText('Agreed on extra practice.');
   });
 });
