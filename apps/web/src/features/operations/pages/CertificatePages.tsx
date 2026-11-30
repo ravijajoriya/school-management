@@ -14,6 +14,10 @@ import {
   Eye,
   FileBadge,
   FilePlus2,
+  FileText,
+  Layers,
+  Pencil,
+  Plus,
   Printer,
   Settings,
 } from 'lucide-react';
@@ -335,52 +339,33 @@ export function CertificateTemplatesPage() {
     <div className="max-w-4xl">
       <Link
         to="/admin/certificates"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Certificates
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Certificates
       </Link>
-      <PageHeader
+      <OpsPageHeader
+        icon={FileBadge}
         title="Certificate templates"
         description="The wording of each certificate. Changes apply to certificates issued from now on; issued ones never change."
-        actions={<Button onClick={() => setEditing('new')}>New template</Button>}
+        actions={
+          <Button onClick={() => setEditing('new')} className="min-w-[10rem]">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New template
+          </Button>
+        }
       />
-      <Card>
-        {templates.isLoading ? (
-          <PageSpinner />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Code</Th>
-                <Th>Name</Th>
-                <Th right>Issued</Th>
-                <Th>Last edited</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {templates.data?.map((t) => (
-                <tr key={t.id}>
-                  <Td className="font-mono text-xs">{t.code}</Td>
-                  <Td>
-                    {t.name}
-                    {!t.isActive && <span className="text-xs text-ink-muted"> (inactive)</span>}
-                  </Td>
-                  <Td right>{t.issued}</Td>
-                  <Td className="text-xs text-ink-muted">
-                    {formatDateTime(t.updatedAt)} · {t.updatedBy}
-                  </Td>
-                  <Td right>
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(t)}>
-                      Edit
-                    </Button>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      {templates.isLoading ? (
+        <PageSpinner />
+      ) : !templates.data?.length ? (
+        <Card>
+          <EmptyState icon={FileBadge} title="No templates yet" />
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Certificate templates">
+          {templates.data.map((t) => (
+            <TemplateCard key={t.id} template={t} onEdit={() => setEditing(t)} />
+          ))}
+        </ul>
+      )}
       {editing && (
         <TemplateModal
           template={editing === 'new' ? null : editing}
@@ -388,6 +373,70 @@ export function CertificateTemplatesPage() {
         />
       )}
     </div>
+  );
+}
+
+const TEMPLATE_TILE: Record<string, string> = {
+  BONAFIDE: 'bg-blue-50 text-blue-700',
+  CHARACTER: 'bg-violet-50 text-violet-700',
+  TC: 'bg-green-50 text-green-700',
+};
+
+/** One certificate template: code, name, how many were issued and when it was last edited. */
+function TemplateCard({
+  template: t,
+  onEdit,
+}: {
+  template: CertificateTemplateItem;
+  onEdit: () => void;
+}) {
+  return (
+    <li className="relative rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 transition-colors hover:border-brand-navy/30 sm:p-4">
+      <div className="flex items-start gap-3">
+        <span
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${TEMPLATE_TILE[t.code.toUpperCase()] ?? 'bg-sky-50 text-sky-700'}`}
+        >
+          <FileText className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[16px] font-bold leading-snug text-brand-navy">
+            {/* The whole card opens the editor. */}
+            <button
+              type="button"
+              onClick={onEdit}
+              className="text-left after:absolute after:inset-0 after:rounded-xl"
+            >
+              {t.code}
+            </button>
+            {!t.isActive && (
+              <span className="ml-2 inline-block rounded-full bg-gray-100 px-2 py-0.5 align-middle text-[11px] font-medium text-ink-muted">
+                Inactive
+              </span>
+            )}
+          </h2>
+          <p className="text-[14px] text-ink-muted">{t.name}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${t.name}`}
+          className="relative z-[1] inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+        </button>
+        <ChevronRight className="mt-2 h-5 w-5 shrink-0 text-ink" aria-hidden="true" />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] sm:mt-2.5 sm:pl-[3.75rem]">
+        <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 font-medium text-blue-800">
+          <Layers className="h-4 w-4" aria-hidden="true" /> Issued: {t.issued}
+        </span>
+        <span className="inline-flex items-center gap-1.5 border-l border-gray-200 pl-3 text-ink-muted">
+          <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Edited: {formatDateTime(t.updatedAt)}
+          <span className="hidden sm:inline"> · {t.updatedBy}</span>
+        </span>
+      </div>
+    </li>
   );
 }
 
