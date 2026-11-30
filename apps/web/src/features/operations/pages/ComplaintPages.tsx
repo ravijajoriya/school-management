@@ -7,8 +7,21 @@ import {
   type ComplaintCategory,
   type ComplaintStatus,
 } from '@school/shared';
-import { ArrowLeft, Layers, Megaphone, Plus, Search, Tag } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowLeft,
+  FileText,
+  Layers,
+  Megaphone,
+  NotebookPen,
+  Phone,
+  Plus,
+  Search,
+  Tag,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
@@ -23,6 +36,7 @@ import {
   PageSpinner,
   Pagination,
   Select,
+  Textarea,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
@@ -239,14 +253,17 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       size="lg"
+      icon={Megaphone}
+      tone="blue"
       onClose={onClose}
       title="Log complaint"
+      description="Report an issue or concern."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={create.isPending}>
+          <Button onClick={submit} loading={create.isPending} className="flex-[1.4] sm:flex-none">
             Log complaint
           </Button>
         </>
@@ -254,7 +271,7 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4">
         {errs.general && <Alert>{errs.general}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+        <IconRow icon={Tag}>
           <Field label="Category" htmlFor="nc-category" required>
             <Select id="nc-category" value={form.category} onChange={set('category')}>
               {COMPLAINT_CATEGORIES.map((c) => (
@@ -264,39 +281,86 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
               ))}
             </Select>
           </Field>
+        </IconRow>
+        <IconRow icon={FileText}>
           <Field label="Subject" htmlFor="nc-subject" error={errs.fields.subject} required>
-            <Input id="nc-subject" value={form.subject} onChange={set('subject')} />
+            <Input
+              id="nc-subject"
+              value={form.subject}
+              onChange={set('subject')}
+              maxLength={180}
+              placeholder="Brief title of the complaint"
+            />
           </Field>
-        </div>
-        <Field label="Details" htmlFor="nc-desc" error={errs.fields.description} required>
-          <textarea
-            id="nc-desc"
-            rows={4}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-            value={form.description}
-            onChange={set('description')}
-          />
-        </Field>
+        </IconRow>
+        <IconRow icon={NotebookPen}>
+          <Field label="Details" htmlFor="nc-desc" error={errs.fields.description} required>
+            <Textarea
+              id="nc-desc"
+              rows={4}
+              value={form.description}
+              onChange={set('description')}
+              maxLength={DETAILS_MAX}
+              placeholder="Describe the issue in detail…"
+              aria-describedby="nc-desc-count"
+            />
+            <p id="nc-desc-count" className="text-right text-xs text-ink-muted">
+              {form.description.length} / {DETAILS_MAX.toLocaleString('en-IN')}
+            </p>
+          </Field>
+        </IconRow>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Raised by" htmlFor="nc-name" hint="Parent, student or staff name">
-            <Input id="nc-name" value={form.submittedByName} onChange={set('submittedByName')} />
-          </Field>
-          <Field label="Contact phone" htmlFor="nc-phone" error={errs.fields.contactPhone}>
-            <Input id="nc-phone" value={form.contactPhone} onChange={set('contactPhone')} />
-          </Field>
+          <IconRow icon={UserRound}>
+            <Field label="Raised by" htmlFor="nc-name">
+              <Input
+                id="nc-name"
+                value={form.submittedByName}
+                onChange={set('submittedByName')}
+                placeholder="Parent, student or staff name"
+              />
+            </Field>
+          </IconRow>
+          <IconRow icon={Phone}>
+            <Field label="Contact phone" htmlFor="nc-phone" error={errs.fields.contactPhone}>
+              <Input
+                id="nc-phone"
+                type="tel"
+                inputMode="tel"
+                value={form.contactPhone}
+                onChange={set('contactPhone')}
+                placeholder="Enter 10-digit number"
+              />
+            </Field>
+          </IconRow>
         </div>
-        <Field label="Assign to" htmlFor="nc-assign" error={errs.fields.assignedTo}>
-          <Select id="nc-assign" value={form.assignedTo} onChange={set('assignedTo')}>
-            <option value="">Not yet</option>
-            {assignees.data?.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.fullName}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <IconRow icon={Users}>
+          <Field label="Assign to" htmlFor="nc-assign" error={errs.fields.assignedTo}>
+            <Select id="nc-assign" value={form.assignedTo} onChange={set('assignedTo')}>
+              <option value="">Not yet</option>
+              {assignees.data?.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </IconRow>
       </div>
     </Modal>
+  );
+}
+
+const DETAILS_MAX = 5000;
+
+/** A form field with a soft icon tile to its left, lined up with the input. */
+function IconRow({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="mt-[26px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-ink sm:h-11 sm:w-11">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }
 
