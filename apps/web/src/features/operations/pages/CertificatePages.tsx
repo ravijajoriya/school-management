@@ -12,11 +12,14 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   Eye,
   FileBadge,
   FilePen,
   FilePlus2,
   FileText,
+  History,
+  IdCard,
   Info,
   Layers,
   Pencil,
@@ -35,7 +38,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -660,129 +662,163 @@ export function IdCardsPage() {
   };
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="ID cards"
+      <OpsPageHeader
+        icon={IdCard}
+        title="ID Cards"
         description="Print student ID cards by section, or staff ID cards for everyone."
       />
-      <div className="grid gap-4 md:grid-cols-[1fr_320px]">
-        <Card className="p-5">
-          <h2 className="mb-3 text-sm font-semibold text-ink">Print a batch</h2>
-          {errs.general && (
-            <div className="mb-3">
-              <Alert>{errs.general}</Alert>
-            </div>
-          )}
-          <Field label="Card design" htmlFor="ic-template" error={errs.fields.templateId} required>
-            <Select
-              id="ic-template"
-              value={templateId}
-              onChange={(e) => setTemplateId(e.target.value)}
-            >
-              <option value="">Choose…</option>
-              {templates.data
-                ?.filter((t) => t.isActive)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.audience === 'STUDENT' ? 'students' : 'staff'})
-                  </option>
-                ))}
-            </Select>
-          </Field>
-          {template?.audience === 'STUDENT' && (
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium text-ink">Sections</legend>
-              {errs.fields.sectionIds && (
-                <p className="text-sm text-red-700">{errs.fields.sectionIds}</p>
-              )}
-              <div className="mt-2 grid max-h-60 grid-cols-2 gap-1 overflow-auto sm:grid-cols-3">
-                {sections.options.map((s) => (
-                  <Checkbox
-                    key={s.id}
-                    label={s.label}
-                    checked={sectionIds.includes(s.id)}
-                    onChange={(e) =>
-                      setSectionIds((ids) =>
-                        e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id),
-                      )
-                    }
-                  />
-                ))}
+      <div className="grid gap-3 sm:gap-4 md:grid-cols-[1fr_320px] md:items-start">
+        <section className="overflow-hidden rounded-xl border border-gray-200/80 bg-white shadow-sm shadow-gray-200/50">
+          <h2 className="flex items-center gap-2.5 bg-blue-50/70 px-3.5 py-3 text-[17px] font-bold text-brand-navy sm:px-5">
+            <Printer className="h-[22px] w-[22px] shrink-0" aria-hidden="true" /> Print a batch
+          </h2>
+          <div className="p-3.5 sm:p-5">
+            {errs.general && (
+              <div className="mb-3">
+                <Alert>{errs.general}</Alert>
               </div>
-            </fieldset>
-          )}
-          {template?.audience === 'STAFF' && (
-            <p className="mt-3 text-sm text-ink-muted">Cards for every active staff member.</p>
-          )}
-          <div className="mt-4">
-            <Button onClick={submit} loading={create.isPending} disabled={!templateId}>
-              Prepare cards
+            )}
+            <Field
+              label="Card design"
+              htmlFor="ic-template"
+              error={errs.fields.templateId}
+              required
+            >
+              <Select
+                id="ic-template"
+                value={templateId}
+                onChange={(e) => setTemplateId(e.target.value)}
+              >
+                <option value="">Choose…</option>
+                {templates.data
+                  ?.filter((t) => t.isActive)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.audience === 'STUDENT' ? 'students' : 'staff'})
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+            {template?.audience === 'STUDENT' && (
+              <fieldset className="mt-4">
+                <legend className="text-sm font-medium text-ink">Sections</legend>
+                {errs.fields.sectionIds && (
+                  <p className="text-sm text-red-700">{errs.fields.sectionIds}</p>
+                )}
+                <div className="mt-2 grid max-h-60 grid-cols-2 gap-1 overflow-auto sm:grid-cols-3">
+                  {sections.options.map((s) => (
+                    <Checkbox
+                      key={s.id}
+                      label={s.label}
+                      checked={sectionIds.includes(s.id)}
+                      onChange={(e) =>
+                        setSectionIds((ids) =>
+                          e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id),
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {template?.audience === 'STAFF' && (
+              <p className="mt-3 text-sm text-ink-muted">Cards for every active staff member.</p>
+            )}
+            <Button
+              onClick={submit}
+              loading={create.isPending}
+              disabled={!templateId}
+              className="mt-4 min-w-[12rem]"
+            >
+              <Printer className="h-[18px] w-[18px]" aria-hidden="true" /> Prepare cards
             </Button>
           </div>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-ink">Card designs</h2>
-            <Button size="sm" variant="ghost" onClick={() => setEditing('new')}>
-              New
+        </section>
+        <Card className="p-3.5 sm:p-5">
+          <div className="mb-2.5 flex items-center gap-2.5">
+            <Layers className="h-[22px] w-[22px] shrink-0 text-ink" aria-hidden="true" />
+            <h2 className="flex-1 text-[17px] font-bold text-brand-navy">Card designs</h2>
+            <Button variant="secondary" onClick={() => setEditing('new')} className="!px-3.5">
+              <Plus className="h-4 w-4" aria-hidden="true" /> New
             </Button>
           </div>
-          <ul className="space-y-2 text-sm">
+          <ul className="divide-y divide-gray-100 rounded-lg border border-gray-100">
             {templates.data?.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <span
-                    className="inline-block h-4 w-4 rounded"
-                    style={{ background: t.layout.color }}
-                    aria-hidden="true"
-                  />
+              <li key={t.id} className="flex items-center gap-3 px-2.5 py-2.5">
+                <span
+                  className="inline-block h-6 w-6 shrink-0 rounded-md ring-1 ring-black/5"
+                  style={{ background: t.layout.color }}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 text-[15px] text-ink">
                   {t.name}
+                  {!t.isActive && <span className="text-xs text-ink-muted"> (inactive)</span>}
                 </span>
-                <Button size="sm" variant="ghost" onClick={() => setEditing(t)}>
-                  Edit
-                </Button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(t)}
+                  aria-label={`Edit ${t.name}`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 text-sm font-medium text-brand-navy transition-colors hover:bg-blue-50"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                </button>
               </li>
             ))}
           </ul>
         </Card>
       </div>
-      <Card className="mt-6">
+      <section
+        aria-labelledby="ic-history"
+        className="mt-3 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 sm:mt-4 sm:p-5"
+      >
+        <h2
+          id="ic-history"
+          className="mb-3 flex items-center gap-2.5 text-[17px] font-bold text-brand-navy"
+        >
+          <History className="h-[22px] w-[22px] shrink-0 text-ink" aria-hidden="true" /> Print
+          history
+        </h2>
         {!batches.data?.length ? (
-          <EmptyState title="No cards printed yet" />
+          <EmptyState icon={IdCard} title="No cards printed yet" />
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Printed</Th>
-                <Th>Design</Th>
-                <Th>For</Th>
-                <Th right>Cards</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {batches.data.map((b) => (
-                <tr key={b.id}>
-                  <Td>
+          <ul className="space-y-2.5" aria-label="Printed batches">
+            {batches.data.map((b) => (
+              <li
+                key={b.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-gray-200 p-3"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                  <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-bold text-brand-navy">
                     {formatDateTime(b.createdAt)}
-                    <div className="text-xs text-ink-muted">{b.createdBy}</div>
-                  </Td>
-                  <Td>{b.template.name}</Td>
-                  <Td>{b.label}</Td>
-                  <Td right>{b.cardCount}</Td>
-                  <Td right>
-                    <Link
-                      to={`/admin/id-cards/${b.id}`}
-                      className="text-sm font-medium text-brand-navy hover:underline"
-                    >
-                      Open
-                    </Link>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </p>
+                  <p className="text-[13px] text-ink-muted">{b.createdBy}</p>
+                </div>
+                <div className="flex w-full items-center gap-4 pl-[3.25rem] sm:w-auto sm:border-l sm:border-gray-200 sm:pl-4">
+                  <div className="min-w-0">
+                    <p className="text-[11px] uppercase tracking-wide text-ink-muted">For</p>
+                    <p className="text-[14px] text-ink">{b.label}</p>
+                    <p className="hidden text-[12px] text-ink-muted sm:block">{b.template.name}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-ink-muted">Cards</p>
+                    <p className="text-[14px] text-ink">{b.cardCount}</p>
+                  </div>
+                  <Link
+                    to={`/admin/id-cards/${b.id}`}
+                    aria-label={`Open ${b.template.name} for ${b.label}`}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                  >
+                    Open <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </Card>
+      </section>
       {editing && (
         <IdTemplateModal
           template={editing === 'new' ? null : editing}
