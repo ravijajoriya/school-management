@@ -7,7 +7,22 @@ import {
   type FeeHeadItem,
   type FeeStructureRow,
 } from '@school/shared';
-import { Plus, Trash2 } from 'lucide-react';
+import {
+  Bus,
+  CalendarDays,
+  ChevronDown,
+  CirclePlay,
+  CirclePlus,
+  FileText,
+  GraduationCap,
+  Laptop,
+  Layers,
+  Pencil,
+  Plus,
+  Receipt,
+  Trash2,
+  Trophy,
+} from 'lucide-react';
 import { useState } from 'react';
 import {
   Alert,
@@ -19,8 +34,8 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
+  Pagination,
   Select,
 } from '@/components/ui';
 import { YearPicker } from '@/features/admin/components/YearPicker';
@@ -36,65 +51,157 @@ import {
   useSaveFeeStructure,
 } from '../fees-api';
 import { useConfirm } from '@/lib/dialogs';
+import { toneFor } from '@/lib/list-tone';
+import { useRowPages } from '@/lib/use-row-pages';
+import { SearchBox } from '@/components/common/ListParts';
 
 // --- Fee heads ---------------------------------------------------------------------------------
+
+function headLook(h: FeeHeadItem): [typeof Layers, string] {
+  const name = `${h.code} ${h.name}`;
+  if (/exam/i.test(name)) return [FileText, 'bg-amber-50 text-amber-600'];
+  if (/annual/i.test(name)) return [CalendarDays, 'bg-violet-50 text-violet-600'];
+  if (/tuition/i.test(name)) return [GraduationCap, 'bg-blue-50 text-blue-600'];
+  if (/computer|lab|it\b/i.test(name)) return [Laptop, 'bg-sky-50 text-sky-600'];
+  if (/transport|bus|van/i.test(name)) return [Bus, 'bg-orange-50 text-orange-600'];
+  if (/sport|games/i.test(name)) return [Trophy, 'bg-green-50 text-green-600'];
+  if (/misc/i.test(name)) return [Layers, 'bg-rose-50 text-rose-600'];
+  return [Receipt, 'bg-gray-100 text-gray-600'];
+}
 
 export function FeeHeadsPage() {
   const { can } = useAuth();
   const manage = can(PERMISSIONS.FEES_CONFIGURE);
   const heads = useFeeHeads();
   const [editing, setEditing] = useState<FeeHeadItem | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const list = (heads.data ?? []).filter(
+    (h) => !q || h.name.toLowerCase().includes(q) || h.code.toLowerCase().includes(q),
+  );
+  const pages = useRowPages(list.length);
   return (
-    <div className="max-w-4xl">
-      <PageHeader
-        title="Fee heads"
-        description="The kinds of fees the school charges, e.g. tuition, annual charges, examination, transport."
-        actions={manage && <Button onClick={() => setEditing('new')}>New fee head</Button>}
-      />
-      <Card>
-        {heads.isLoading ? (
-          <PageSpinner />
-        ) : !heads.data?.length ? (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 sm:h-12 sm:w-12">
+            <Layers className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+              Fee Heads
+            </h1>
+            <span
+              className="mt-1 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          The kinds of fees the school charges, e.g. tuition, annual charges, examination,
+          transport.
+        </p>
+      </div>
+
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 sm:gap-3">
+        <SearchBox
+          className="min-w-0 flex-1"
+          placeholder="Search fee heads"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            pages.setPage(1);
+          }}
+          aria-label="Search fee heads"
+        />
+        {manage && (
+          <Button
+            onClick={() => setEditing('new')}
+            className="shrink-0 gap-1 !px-2.5 !text-[13px] sm:gap-1.5 sm:!px-4 sm:!text-sm"
+          >
+            <CirclePlus className="h-4 w-4" aria-hidden="true" /> New fee head
+          </Button>
+        )}
+      </div>
+
+      {heads.isLoading ? (
+        <PageSpinner />
+      ) : !heads.data?.length ? (
+        <Card>
           <EmptyState
             title="No fee heads yet"
             description="Add tuition, annual charges, examination fee and so on."
           />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Code</th>
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {heads.data.map((h) => (
-                <tr key={h.id}>
-                  <td className="px-4 py-3 font-mono text-xs">{h.code}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-ink">{h.name}</div>
-                    {h.description && <div className="text-xs text-ink-muted">{h.description}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={h.isActive ? 'green' : 'gray'}>
-                      {h.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(h)}>
-                        Edit
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+        </Card>
+      ) : !list.length ? (
+        <Card>
+          <EmptyState title="No fee head matches your search" />
+        </Card>
+      ) : (
+        <ul className="space-y-2.5 sm:space-y-3" aria-label="Fee heads">
+          {list.map((h, i) => {
+            const [Icon, tone] = headLook(h);
+            return (
+              <li
+                key={h.id}
+                aria-label={h.name}
+                className={`flex items-center gap-3 rounded-2xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/50 sm:gap-4 sm:p-4 ${
+                  pages.onPage(i) ? '' : 'hidden'
+                }`}
+              >
+                <span
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${tone}`}
+                >
+                  <Icon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11.5px] font-medium uppercase tracking-wide text-ink-muted sm:text-xs">
+                    {h.code}
+                  </p>
+                  <p className="truncate text-[15px] font-bold text-brand-navy sm:text-base">
+                    {h.name}
+                  </p>
+                  {h.description && (
+                    <p className="truncate text-[12px] text-ink-muted sm:text-[13px]">
+                      {h.description}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold sm:text-xs ${
+                    h.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {h.isActive ? 'Active' : 'Inactive'}
+                </span>
+                {manage && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(h)}
+                    aria-label={`Edit ${h.name}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-50 text-ink ring-1 ring-gray-200 transition-colors hover:bg-gray-100"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.length > 0 && (
+        <Card className="mt-3 sm:mt-4">
+          <Pagination
+            className="py-3.5"
+            page={pages.page}
+            totalPages={pages.totalPages}
+            total={pages.total}
+            onChange={pages.setPage}
+            pageSize={pages.pageSize}
+            onPageSizeChange={pages.setPageSize}
+          />
+        </Card>
+      )}
       {editing && (
         <FeeHeadModal head={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
@@ -216,84 +323,81 @@ export function FeePlansPage() {
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Fee plans"
-        description="What each class pays in a year, with instalment due dates. Generating dues bills every current student of the class."
-        actions={
-          <>
-            <YearPicker yearId={yearId} onChange={setYearId} years={years.data} />
-            {manage && !closed && <Button onClick={() => setEditing('new')}>New fee plan</Button>}
-          </>
-        }
-      />
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+            <Layers className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+              Fee Plans
+            </h1>
+            <span
+              className="mt-1 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          What each class pays in a year, with instalment due dates. Generating dues bills every
+          current student of the class.
+        </p>
+      </div>
+
+      <div className="mb-3 flex items-center gap-2 sm:mb-4 sm:gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <CalendarDays
+            className="pointer-events-none absolute left-2 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink sm:left-3"
+            aria-hidden="true"
+          />
+          <YearPicker
+            yearId={yearId}
+            onChange={setYearId}
+            years={years.data}
+            className="w-full !pl-7 !pr-5 sm:!pl-9 sm:!pr-7"
+          />
+        </div>
+        {manage && !closed && (
+          <Button
+            onClick={() => setEditing('new')}
+            className="shrink-0 gap-1 !px-2.5 !text-[13px] sm:ml-auto sm:gap-1.5 sm:!px-4 sm:!text-sm"
+          >
+            <CirclePlus className="h-4 w-4" aria-hidden="true" /> New fee plan
+          </Button>
+        )}
+      </div>
+
       {message && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
       {plans.isLoading ? (
         <PageSpinner />
       ) : !plans.data?.length ? (
-        <EmptyState
-          title="No fee plans for this year"
-          description="Create one plan per class (you can copy amounts between classes)."
-        />
+        <Card>
+          <EmptyState
+            title="No fee plans for this year"
+            description="Create one plan per class (you can copy amounts between classes)."
+          />
+        </Card>
       ) : (
-        <div className="space-y-4">
-          {plans.data.map((p) => (
-            <Card key={p.id} className="p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-brand-navy">
-                    {p.class.name} · {p.name} {!p.isActive && <Badge tone="gray">inactive</Badge>}
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    {BILLING_FREQUENCY_LABELS[p.billingFrequency]} · {formatRupees(p.total)} per
-                    student ·{' '}
-                    {p.studentsBilled ? `${p.studentsBilled} student(s) billed` : 'not billed yet'}
-                  </p>
-                </div>
-                {manage && !closed && (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => onGenerate(p)}
-                      disabled={!p.isActive}
-                      loading={
-                        generate.isPending &&
-                        generate.variables &&
-                        'structureId' in generate.variables &&
-                        generate.variables.structureId === p.id
-                      }
-                    >
-                      Generate dues
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <table className="mt-3 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {p.items.map((i) => (
-                    <tr key={i.id}>
-                      <td className="py-1.5 text-ink">
-                        {i.feeHead.name}
-                        {i.installmentLabel && (
-                          <span className="text-ink-muted"> — {i.installmentLabel}</span>
-                        )}
-                      </td>
-                      <td className="py-1.5 text-ink-muted">
-                        {i.dueDate ? `due ${formatDate(i.dueDate)}` : 'no due date'}
-                      </td>
-                      <td className="py-1.5 text-right font-medium">{formatRupees(i.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
+        <div className="space-y-3 sm:space-y-4">
+          {plans.data.map((p, i) => (
+            <PlanCard
+              key={p.id}
+              plan={p}
+              defaultOpen={i === 0}
+              onEdit={manage && !closed ? () => setEditing(p) : undefined}
+              onGenerate={manage && !closed ? () => onGenerate(p) : undefined}
+              generating={
+                !!generate.isPending &&
+                !!generate.variables &&
+                'structureId' in generate.variables &&
+                generate.variables.structureId === p.id
+              }
+            />
           ))}
         </div>
       )}
@@ -306,6 +410,132 @@ export function FeePlansPage() {
         />
       )}
     </div>
+  );
+}
+
+function feeHeadLook(name: string): [typeof Layers, string] {
+  if (/exam/i.test(name)) return [FileText, 'bg-amber-50 text-amber-600'];
+  if (/annual/i.test(name)) return [CalendarDays, 'bg-violet-50 text-violet-600'];
+  if (/tuition/i.test(name)) return [Layers, 'bg-blue-50 text-blue-600'];
+  if (/transport|bus|van/i.test(name)) return [Bus, 'bg-orange-50 text-orange-600'];
+  return [Receipt, 'bg-gray-100 text-gray-600'];
+}
+
+/** One fee plan: class · name, frequency · total · billed; opens to its items and actions. */
+function PlanCard({
+  plan: p,
+  defaultOpen,
+  onEdit,
+  onGenerate,
+  generating,
+}: {
+  plan: FeeStructureRow;
+  defaultOpen: boolean;
+  onEdit?: () => void;
+  onGenerate?: () => void;
+  generating: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = `plan-${p.id}`;
+  return (
+    <Card className="overflow-hidden">
+      <h2>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className="flex w-full items-center gap-3 p-3 text-left sm:p-4"
+        >
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${toneFor(p.class.name)}`}
+          >
+            <GraduationCap className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-bold leading-snug text-brand-navy sm:text-base">
+              {p.class.name} · {p.name} {!p.isActive && <Badge tone="gray">inactive</Badge>}
+            </span>
+            <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-muted sm:text-[13px]">
+              {BILLING_FREQUENCY_LABELS[p.billingFrequency]} · {formatRupees(p.total)} per student ·{' '}
+              {p.studentsBilled ? `${p.studentsBilled} student(s) billed` : 'not billed yet'}
+            </span>
+          </span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-ink">
+            <ChevronDown
+              className={`h-5 w-5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+      </h2>
+      <div id={bodyId} hidden={!open} className="border-t border-gray-100">
+        <table data-fit className="w-full text-[12.5px] sm:text-sm">
+          <thead className="bg-surface text-left text-[10.5px] uppercase text-ink-muted sm:text-xs sm:tracking-wide">
+            <tr>
+              <th className="py-2 pl-3 pr-2 font-semibold sm:pl-4">Fee head</th>
+              <th className="px-2 py-2 font-semibold">Due date</th>
+              <th className="py-2 pl-2 pr-3 text-right font-semibold sm:pr-4">Amount</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {p.items.map((it) => {
+              const [Icon, tone] = feeHeadLook(`${it.feeHead.code} ${it.feeHead.name}`);
+              return (
+                <tr key={it.id}>
+                  <td className="py-2 pl-3 pr-2 sm:pl-4">
+                    <span className="flex items-center gap-2.5">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8 ${tone}`}
+                      >
+                        <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                      </span>
+                      <span className="leading-snug text-ink">
+                        {it.feeHead.name}
+                        {it.installmentLabel && (
+                          <>
+                            {' '}
+                            <span className="whitespace-nowrap">— {it.installmentLabel}</span>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-2 text-ink-muted">
+                    {it.dueDate ? formatDate(it.dueDate) : 'No due date'}
+                  </td>
+                  <td className="whitespace-nowrap py-2 pl-2 pr-3 text-right font-bold text-brand-navy sm:pr-4">
+                    {formatRupees(it.amount)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {(onEdit || onGenerate) && (
+          <div className="flex items-center gap-3 border-t border-gray-100 p-3 sm:p-4">
+            {onEdit && (
+              <Button variant="ghost" onClick={onEdit} className="flex-1 sm:flex-none">
+                <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+              </Button>
+            )}
+            {onEdit && onGenerate && (
+              <span className="h-8 w-px bg-gray-200 sm:hidden" aria-hidden="true" />
+            )}
+            {onGenerate && (
+              <Button
+                onClick={onGenerate}
+                disabled={!p.isActive}
+                loading={generating}
+                className="flex-[1.4] sm:ml-auto sm:flex-none"
+              >
+                <CirclePlay className="h-4 w-4" aria-hidden="true" /> Generate dues
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 

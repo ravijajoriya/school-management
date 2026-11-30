@@ -5,9 +5,18 @@ import {
   type AttendanceSheet,
   type AttendanceStatus,
 } from '@school/shared';
-import { History } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageSpinner } from '@/components/ui';
+import {
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  History,
+  Info,
+  UserCheck,
+  UserX,
+  Users,
+} from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Alert, Button, Card, EmptyState, Field, Input, PageSpinner } from '@/components/ui';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
 import { formatDateTime, formatLongDate } from '@/lib/format';
 import { useAttendanceSheet, useMarkAttendance } from '../attendance-api';
@@ -15,7 +24,13 @@ import { useAttendanceSheet, useMarkAttendance } from '../attendance-api';
 const STATUS_STYLE: Record<AttendanceStatus, string> = {
   PRESENT: 'peer-checked:bg-green-600 peer-checked:text-white peer-checked:border-green-600',
   ABSENT: 'peer-checked:bg-red-600 peer-checked:text-white peer-checked:border-red-600',
-  LATE: 'peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-500',
+  LATE: 'peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600',
+};
+
+const COUNT_LOOK: Record<AttendanceStatus, [typeof Clock, string, string]> = {
+  PRESENT: [UserCheck, 'bg-green-50', 'text-green-600'],
+  ABSENT: [UserX, 'bg-red-50', 'text-red-600'],
+  LATE: [Clock, 'bg-violet-50', 'text-violet-600'],
 };
 
 /** Loads the sheet for a section and date and shows the editor (or a read-only view). */
@@ -27,7 +42,7 @@ export function AttendanceSheetPanel({ sectionId, date }: { sectionId: string; d
   return (
     <>
       {saved && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone="success">{saved}</Alert>
         </div>
       )}
@@ -54,6 +69,7 @@ function SheetEditor({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: (m: 
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | undefined>();
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
   const changes = useMemo(
     () =>
@@ -66,9 +82,10 @@ function SheetEditor({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: (m: 
     [draft, sheet.rows],
   );
   const counts = ATTENDANCE_STATUSES.map(
-    (s) => [s, Object.values(draft).filter((d) => d.status === s).length] as const,
+    (st) => [st, Object.values(draft).filter((d) => d.status === st).length] as const,
   );
   const neverMarked = sheet.summary.marked === 0;
+  const fullyMarked = sheet.summary.marked === sheet.summary.total;
 
   const set = (id: string, patch: Partial<Draft[string]>) =>
     setDraft((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
@@ -103,143 +120,200 @@ function SheetEditor({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: (m: 
   };
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-4">
-        <div>
-          <h2 className="font-semibold text-brand-navy">
-            {sheet.section.className} – {sheet.section.sectionName}
-            <span className="font-normal text-ink-muted"> · {formatLongDate(sheet.date)}</span>
-          </h2>
-          <p className="text-xs text-ink-muted">
-            Class teacher: {sheet.section.classTeacher?.fullName ?? 'not assigned'} ·{' '}
-            {neverMarked ? (
-              <Badge tone="amber">Not marked yet</Badge>
-            ) : (
-              <Badge tone={sheet.summary.marked === sheet.summary.total ? 'green' : 'amber'}>
-                Marked {sheet.summary.marked}/{sheet.summary.total}
-              </Badge>
-            )}
-          </p>
+    <div className="space-y-3 sm:space-y-4">
+      {/* Section, date, teacher, counts */}
+      <Card className="relative p-3.5 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy sm:h-12 sm:w-12">
+            <Users className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="pr-28 text-lg font-bold leading-tight text-brand-navy sm:pr-36 sm:text-xl">
+              {sheet.section.className} – {sheet.section.sectionName}
+            </h2>
+            <p className="text-[13px] text-ink sm:text-sm">{formatLongDate(sheet.date)}</p>
+            <p className="text-[12.5px] text-ink-muted sm:text-sm">
+              Class teacher:{' '}
+              <span className="font-medium text-ink">
+                {sheet.section.classTeacher?.fullName ?? 'not assigned'}
+              </span>
+            </p>
+          </div>
+          <span
+            className={`absolute right-3.5 top-3.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold sm:right-5 sm:top-5 sm:text-xs ${
+              neverMarked
+                ? 'bg-amber-100 text-amber-800'
+                : fullyMarked
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {neverMarked
+              ? 'Not marked yet'
+              : `Marked ${sheet.summary.marked}/${sheet.summary.total}`}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
-          {counts.map(([s, n]) => (
-            <span key={s} className="rounded-md bg-surface px-2 py-1">
-              {ATTENDANCE_STATUS_LABELS[s]}: <strong>{n}</strong>
-            </span>
-          ))}
-          {editable && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                setDraft((d) =>
-                  Object.fromEntries(
-                    Object.entries(d).map(([k, v]) => [k, { ...v, status: 'PRESENT' }]),
-                  ),
-                )
-              }
-            >
-              Mark all present
-            </Button>
-          )}
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3" aria-live="polite">
+          {counts.map(([st, n]) => {
+            const [Icon, bg, fg] = COUNT_LOOK[st];
+            return (
+              <div
+                key={st}
+                className={`flex items-center gap-2 rounded-xl p-2.5 sm:gap-3 sm:p-3 ${bg}`}
+              >
+                <Icon className={`h-6 w-6 shrink-0 ${fg}`} aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-[12px] text-ink sm:text-sm">{ATTENDANCE_STATUS_LABELS[st]}</p>
+                  <p className="text-xl font-bold leading-tight text-brand-navy sm:text-2xl">{n}</p>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
+        {editable && sheet.rows.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              setDraft((d) =>
+                Object.fromEntries(
+                  Object.entries(d).map(([k, v]) => [k, { ...v, status: 'PRESENT' }]),
+                ),
+              )
+            }
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-brand-navy/60 bg-white px-4 py-2.5 text-sm font-semibold text-brand-navy transition-colors hover:bg-blue-50"
+          >
+            <UserCheck className="h-5 w-5" aria-hidden="true" /> Mark all present
+          </button>
+        )}
+      </Card>
 
-      {sheet.lockedReason && (
-        <div className="p-4 pb-0">
-          <Alert tone="info">{sheet.lockedReason}</Alert>
-        </div>
-      )}
-      {editable && neverMarked && (
-        <p className="px-4 pt-3 text-xs text-ink-muted">
+      {sheet.lockedReason && <InfoBanner>{sheet.lockedReason}</InfoBanner>}
+      {editable && neverMarked && sheet.rows.length > 0 && (
+        <InfoBanner>
           Everyone starts as Present — choose A or L for students who are absent or late, then
           submit.
-        </p>
+        </InfoBanner>
       )}
 
-      {sheet.rows.length === 0 ? (
-        <EmptyState title="No students in this section on this date" />
-      ) : (
-        <div className="overflow-x-auto">
-          <table data-pin-second className="min-w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-ink-muted">
+      <Card className="overflow-hidden">
+        {sheet.rows.length === 0 ? (
+          <EmptyState title="No students in this section on this date" />
+        ) : (
+          <table data-fit className="w-full text-[13.5px] sm:text-sm">
+            <thead className="bg-surface text-left text-[12px] text-ink sm:text-[13px]">
               <tr>
-                <th className="px-4 py-2 font-medium">Roll</th>
-                <th className="px-4 py-2 font-medium">Student</th>
-                <th className="px-4 py-2 font-medium">Attendance</th>
-                <th className="px-4 py-2 font-medium">Remarks</th>
+                <th className="w-10 py-2.5 pl-3 pr-1 text-center font-semibold sm:pl-4">#</th>
+                <th className="px-2 py-2.5 font-semibold">Student</th>
+                <th className="px-1 py-2.5 font-semibold">Attendance</th>
+                <th className="w-8 pr-2">
+                  <span className="sr-only">Details</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
-              {sheet.rows.map((r) => {
-                const d = draft[r.enrolmentId];
-                return (
-                  <tr key={r.enrolmentId} aria-label={r.fullName}>
-                    <td className="px-4 py-2 text-ink-muted">{r.rollNumber ?? '—'}</td>
-                    <td className="px-4 py-2">
-                      <span className="font-medium text-ink">{r.fullName}</span>
-                      {(r.updatedBy || r.markedBy) && (
-                        <p className="flex items-center gap-1 text-xs text-ink-muted">
-                          <History className="h-3 w-3" aria-hidden="true" />
-                          {r.updatedBy
-                            ? `Changed by ${r.updatedBy}, ${formatDateTime(r.updatedAt)}`
-                            : `Marked by ${r.markedBy}, ${formatDateTime(r.markedAt)}`}
-                          {r.correctionReason && ` — “${r.correctionReason}”`}
-                        </p>
+            {sheet.rows.map((r) => {
+              const d = draft[r.enrolmentId];
+              const open = openRow === r.enrolmentId;
+              const history = r.updatedBy
+                ? `Changed by ${r.updatedBy}, ${formatDateTime(r.updatedAt)}`
+                : r.markedBy
+                  ? `Marked by ${r.markedBy}, ${formatDateTime(r.markedAt)}`
+                  : null;
+              return (
+                <tbody key={r.enrolmentId} className="border-t border-gray-100">
+                  <tr aria-label={r.fullName}>
+                    <td className="py-2.5 pl-3 pr-1 text-center text-ink-muted sm:pl-4">
+                      {r.rollNumber ?? '—'}
+                    </td>
+                    <td className="px-2 py-2.5">
+                      <span className="block font-semibold leading-snug text-brand-navy">
+                        {r.fullName}
+                      </span>
+                      {history && (
+                        <span className="mt-0.5 flex items-start gap-1 text-[11px] leading-snug text-ink-muted">
+                          <History className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>
+                            {history}
+                            {r.correctionReason && ` — “${r.correctionReason}”`}
+                          </span>
+                        </span>
+                      )}
+                      {!open && d.remarks && (
+                        <span className="mt-0.5 block truncate text-[11px] italic text-ink-muted">
+                          {d.remarks}
+                        </span>
                       )}
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-1 py-2.5">
                       <div
                         role="radiogroup"
                         aria-label={`Attendance for ${r.fullName}`}
-                        className="flex gap-1"
+                        className="flex gap-1 sm:gap-1.5"
                       >
-                        {ATTENDANCE_STATUSES.map((s) => (
-                          <label key={s} className="relative cursor-pointer">
+                        {ATTENDANCE_STATUSES.map((st) => (
+                          <label key={st} className="relative cursor-pointer">
                             <input
                               type="radio"
                               className="peer sr-only"
                               name={`att-${r.enrolmentId}`}
-                              value={s}
-                              checked={d.status === s}
+                              value={st}
+                              checked={d.status === st}
                               disabled={!editable}
-                              onChange={() => set(r.enrolmentId, { status: s })}
-                              aria-label={ATTENDANCE_STATUS_LABELS[s]}
+                              onChange={() => set(r.enrolmentId, { status: st })}
+                              aria-label={ATTENDANCE_STATUS_LABELS[st]}
                             />
                             <span
-                              className={`inline-flex h-8 w-9 items-center justify-center rounded-md border border-gray-300 text-xs font-semibold text-ink-muted peer-focus-visible:ring-2 peer-focus-visible:ring-brand-gold peer-disabled:cursor-default ${STATUS_STYLE[s]}`}
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-300 bg-white text-[13px] font-semibold text-ink peer-focus-visible:ring-2 peer-focus-visible:ring-brand-gold peer-disabled:cursor-default sm:h-9 sm:w-10 ${STATUS_STYLE[st]}`}
                               aria-hidden="true"
                             >
-                              {ATTENDANCE_STATUS_SHORT[s]}
+                              {ATTENDANCE_STATUS_SHORT[st]}
                             </span>
                           </label>
                         ))}
                       </div>
                     </td>
-                    <td className="px-4 py-2">
-                      {editable ? (
-                        <Input
-                          value={d.remarks}
-                          onChange={(e) => set(r.enrolmentId, { remarks: e.target.value })}
-                          aria-label={`Remarks for ${r.fullName}`}
-                          placeholder="Optional"
-                          maxLength={255}
-                          className="max-w-[220px]"
+                    <td className="py-2.5 pr-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setOpenRow(open ? null : r.enrolmentId)}
+                        aria-expanded={open}
+                        aria-label={`Show remarks for ${r.fullName}`}
+                        className="rounded-md p-1 text-ink hover:bg-gray-100"
+                      >
+                        <ChevronRight
+                          className={`h-5 w-5 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
+                          aria-hidden="true"
                         />
-                      ) : (
-                        <span className="text-ink-muted">{r.remarks ?? ''}</span>
-                      )}
+                      </button>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
+                  {open && (
+                    <tr>
+                      <td />
+                      <td colSpan={3} className="pb-3 pl-2 pr-3 sm:pr-4">
+                        {editable ? (
+                          <Input
+                            value={d.remarks}
+                            onChange={(e) => set(r.enrolmentId, { remarks: e.target.value })}
+                            aria-label={`Remarks for ${r.fullName}`}
+                            placeholder="Remarks (optional), e.g. left early"
+                            maxLength={255}
+                            autoFocus
+                          />
+                        ) : (
+                          <p className="text-[13px] text-ink-muted">{r.remarks || 'No remarks.'}</p>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              );
+            })}
           </table>
-        </div>
-      )}
+        )}
+      </Card>
 
       {editable && sheet.rows.length > 0 && (
-        <div className="space-y-3 border-t border-gray-200 p-4">
+        <div className="sticky -bottom-8 z-20 -mx-4 space-y-3 border-t border-gray-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:rounded-2xl sm:border sm:p-4 sm:shadow-sm">
           {error && <Alert>{error}</Alert>}
           {sheet.requiresReason && (
             <Field
@@ -253,20 +327,36 @@ function SheetEditor({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: (m: 
                 id="att-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Class teacher was on leave; entered from the paper register"
+                placeholder="e.g. Entered from the paper register"
               />
             </Field>
           )}
-          <div className="flex items-center justify-end gap-3">
-            <span className="text-sm text-ink-muted">
+          <div className="flex items-center gap-3">
+            <span className="flex-1 text-center text-sm text-ink sm:flex-none sm:text-right">
               {changes.length ? `${changes.length} to save` : 'No unsaved changes'}
             </span>
-            <Button onClick={save} loading={mark.isPending} disabled={!changes.length}>
+            <span className="h-8 w-px bg-gray-200" aria-hidden="true" />
+            <Button
+              onClick={save}
+              loading={mark.isPending}
+              disabled={!changes.length}
+              className="flex-[1.6] gap-2 sm:ml-auto sm:flex-none"
+            >
+              <CircleCheck className="h-4 w-4" aria-hidden="true" />
               {neverMarked ? 'Submit attendance' : 'Save changes'}
             </Button>
           </div>
         </div>
       )}
-    </Card>
+    </div>
+  );
+}
+
+function InfoBanner({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl bg-blue-50 px-3.5 py-3 text-[13px] leading-snug text-brand-navy ring-1 ring-blue-100 sm:text-sm">
+      <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
+      <p>{children}</p>
+    </div>
   );
 }

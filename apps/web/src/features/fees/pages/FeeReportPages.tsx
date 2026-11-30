@@ -20,6 +20,19 @@ import {
 import {
   Activity,
   ArrowDownWideNarrow,
+  BadgePercent,
+  FileText,
+  Filter,
+  Gavel,
+  Gift,
+  CalendarDays,
+  ChartColumn,
+  Clock,
+  Coins,
+  Layers,
+  Tag,
+  TriangleAlert,
+  UsersRound,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -31,18 +44,16 @@ import {
   RotateCcw,
   UserRound,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
   EmptyState,
   Field,
   Input,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -324,32 +335,54 @@ type Tab = 'dues' | 'collection' | 'concessions';
 
 export function FeeReportsPage() {
   const [tab, setTab] = useState<Tab>('dues');
-  const tabs: [Tab, string][] = [
-    ['dues', 'Outstanding dues'],
-    ['collection', 'Collection'],
-    ['concessions', 'Concessions & fines'],
+  const tabs: [Tab, string, typeof Layers][] = [
+    ['dues', 'Outstanding dues', Layers],
+    ['collection', 'Collection', IndianRupee],
+    ['concessions', 'Concessions & fines', Tag],
   ];
   return (
-    <div>
-      <PageHeader
-        title="Fee reports"
-        description="Who owes what, what was collected (by day, mode and fee head), and concessions given."
-        actions={
-          <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-3 sm:mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12 print:hidden">
+            <ChartColumn className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold tracking-tight text-brand-navy sm:text-3xl">
+              Fee Reports
+            </h1>
+            <span
+              className="mt-1 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+              aria-hidden="true"
+            />
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => window.print()}
+            className="shrink-0 print:hidden"
+          >
             <Printer className="h-4 w-4" aria-hidden="true" /> Print
           </Button>
-        }
-      />
-      <div role="tablist" className="mb-4 flex gap-2 print:hidden">
-        {tabs.map(([key, label]) => (
+        </div>
+        <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">
+          Who owes what, what was collected (by day, mode and fee head), and concessions given.
+        </p>
+      </div>
+      <div role="tablist" className="mb-3 grid grid-cols-3 gap-2 sm:mb-4 sm:flex print:hidden">
+        {tabs.map(([key, label, Icon]) => (
           <button
             key={key}
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${tab === key ? 'bg-brand-navy text-white' : 'bg-white text-ink hover:bg-surface'}`}
+            className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-center text-[12.5px] font-semibold leading-tight shadow-sm ring-1 transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+              tab === key
+                ? 'bg-brand-navy text-white ring-brand-navy'
+                : 'bg-white text-ink ring-gray-200 hover:bg-gray-50'
+            }`}
           >
-            {label}
+            <Icon className="h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -361,17 +394,6 @@ export function FeeReportsPage() {
         <ConcessionsView />
       )}
     </div>
-  );
-}
-
-function Tile({ label, value, tone }: { label: string; value: string; tone?: 'red' | 'green' }) {
-  const color =
-    tone === 'red' ? 'text-red-700' : tone === 'green' ? 'text-green-700' : 'text-brand-navy';
-  return (
-    <Card className="p-4">
-      <p className="text-xs uppercase tracking-wide text-ink-muted">{label}</p>
-      <p className={`mt-1 text-xl font-bold ${color}`}>{value}</p>
-    </Card>
   );
 }
 
@@ -387,34 +409,43 @@ function DuesReportView() {
   });
   const r = report.data;
   const pages = useRowPages(r?.rows.length ?? 0);
+  // Class, parent phone and overdue: desktop and print only (phones show the design's four columns).
+  const wide = 'hidden lg:table-cell print:table-cell';
   return (
     <>
-      <Card className="mb-4 flex flex-wrap items-center gap-3 p-4 print:hidden">
-        <YearPicker
-          yearId={yearId}
-          onChange={(id) => {
-            setYearId(id);
-            setSectionId('');
-            pages.setPage(1);
-          }}
-          years={years.data}
-        />
-        <Select
-          value={sectionId}
-          onChange={(e) => {
-            setSectionId(e.target.value);
-            pages.setPage(1);
-          }}
-          aria-label="Class & section"
-          className="max-w-[200px]"
-        >
-          <option value="">All classes</option>
-          {sections.options.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </Select>
+      <Card className="mb-3 space-y-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+        <div className="grid gap-2.5 sm:max-w-xl sm:grid-cols-2">
+          <SelectBox icon={CalendarDays} label="Academic year">
+            <YearPicker
+              yearId={yearId}
+              onChange={(id) => {
+                setYearId(id);
+                setSectionId('');
+                pages.setPage(1);
+              }}
+              years={years.data}
+              className={boxSelect}
+            />
+          </SelectBox>
+          <SelectBox icon={UsersRound} label="Class">
+            <Select
+              value={sectionId}
+              onChange={(e) => {
+                setSectionId(e.target.value);
+                pages.setPage(1);
+              }}
+              aria-label="Class & section"
+              className={boxSelect}
+            >
+              <option value="">All classes</option>
+              {sections.options.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.label}
+                </option>
+              ))}
+            </Select>
+          </SelectBox>
+        </div>
         <Checkbox
           label="Only students with overdue fees"
           checked={overdueOnly}
@@ -428,22 +459,37 @@ function DuesReportView() {
         <PageSpinner />
       ) : !r ? null : (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Tile label="Billed" value={money(r.totals.billed)} />
-            <Tile label="Concessions" value={money(r.totals.reductions)} />
-            <Tile label="Collected" value={money(r.totals.paid)} tone="green" />
-            <Tile
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:mb-4 sm:gap-3 lg:grid-cols-5">
+            <ReportTile icon={Coins} tone="blue" label="Billed" value={money(r.totals.billed)} />
+            <ReportTile
+              icon={Tag}
+              tone="amber"
+              label="Concessions"
+              value={money(r.totals.reductions)}
+            />
+            <ReportTile
+              icon={CircleCheck}
+              tone="green"
+              label="Collected"
+              value={money(r.totals.paid)}
+              valueClass="text-green-700"
+            />
+            <ReportTile
+              icon={Layers}
+              tone="rose"
               label="Outstanding"
               value={money(r.totals.balance)}
-              tone={r.totals.balance > 0 ? 'red' : undefined}
+              valueClass={r.totals.balance > 0 ? 'text-red-700' : undefined}
             />
-            <Tile
+            <ReportTile
+              icon={TriangleAlert}
+              tone="red"
               label="Overdue"
               value={money(r.totals.overdue)}
-              tone={r.totals.overdue > 0 ? 'red' : undefined}
+              valueClass={r.totals.overdue > 0 ? 'text-red-700' : undefined}
             />
           </div>
-          <Card className="overflow-x-auto">
+          <Card className="overflow-hidden">
             {r.rows.length === 0 ? (
               <EmptyState
                 title={
@@ -453,16 +499,18 @@ function DuesReportView() {
                 }
               />
             ) : (
-              <table className="min-w-full text-sm">
-                <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
+              <table data-fit className="w-full text-[12.5px] sm:text-sm">
+                <thead className="bg-surface text-left text-[10.5px] uppercase text-ink-muted sm:text-xs sm:tracking-wide">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Student</th>
-                    <th className="px-4 py-3 font-medium">Class</th>
-                    <th className="px-4 py-3 font-medium">Parent phone</th>
-                    <th className="px-4 py-3 text-right font-medium">Billed</th>
-                    <th className="px-4 py-3 text-right font-medium">Paid</th>
-                    <th className="px-4 py-3 text-right font-medium">Outstanding</th>
-                    <th className="px-4 py-3 text-right font-medium">Overdue</th>
+                    <th className="py-3 pl-3 pr-2 font-semibold sm:pl-4">Student</th>
+                    <th className={`px-2 py-3 font-semibold ${wide}`}>Class</th>
+                    <th className={`px-2 py-3 font-semibold ${wide}`}>Parent phone</th>
+                    <th className="px-1.5 py-3 text-right font-semibold sm:px-2">Billed</th>
+                    <th className="px-1.5 py-3 text-right font-semibold sm:px-2">Paid</th>
+                    <th className="py-3 pl-1.5 pr-3 text-right font-semibold sm:px-2">
+                      Outstanding
+                    </th>
+                    <th className={`py-3 pl-2 pr-4 text-right font-semibold ${wide}`}>Overdue</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -472,20 +520,29 @@ function DuesReportView() {
                       key={row.enrolmentId}
                       className={pages.onPage(i) ? '' : 'hidden print:table-row'}
                     >
-                      <td className="px-4 py-2">
-                        <Link
-                          to={`/admin/fees/students/${row.studentId}`}
-                          className="font-medium text-brand-navy hover:underline"
-                        >
-                          {row.fullName}
-                        </Link>
-                        <div className="text-xs text-ink-muted">{row.admissionNumber}</div>
+                      <td className="py-2.5 pl-3 pr-2 sm:pl-4">
+                        <span className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 sm:h-9 sm:w-9 print:hidden">
+                            <UserRound className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <Link
+                              to={`/admin/fees/students/${row.studentId}`}
+                              className="block font-semibold leading-snug text-ink hover:text-brand-navy hover:underline"
+                            >
+                              {row.fullName}
+                            </Link>
+                            <span className="block text-[11.5px] text-ink-muted sm:text-xs">
+                              {row.admissionNumber}
+                            </span>
+                          </span>
+                        </span>
                       </td>
-                      <td className="px-4 py-2 text-ink-muted">
+                      <td className={`px-2 py-2.5 text-ink-muted ${wide}`}>
                         {row.className} – {row.sectionName}
                         {row.rollNumber ? ` · ${row.rollNumber}` : ''}
                       </td>
-                      <td className="px-4 py-2 text-ink-muted">
+                      <td className={`px-2 py-2.5 text-ink-muted ${wide}`}>
                         {row.primaryPhone ? (
                           <a href={`tel:${row.primaryPhone}`} className="hover:underline">
                             {row.primaryPhone}
@@ -494,11 +551,25 @@ function DuesReportView() {
                           '—'
                         )}
                       </td>
-                      <td className="px-4 py-2 text-right">{money(row.billed)}</td>
-                      <td className="px-4 py-2 text-right">{money(row.paid)}</td>
-                      <td className="px-4 py-2 text-right font-semibold">{money(row.balance)}</td>
+                      <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-2">
+                        {money(row.billed)}
+                      </td>
+                      <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-2">
+                        {money(row.paid)}
+                      </td>
+                      <td className="py-2.5 pl-1.5 pr-3 text-right sm:px-2">
+                        <span
+                          className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 font-bold ${
+                            row.balance > 0
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-green-100 text-green-700'
+                          }`}
+                        >
+                          {money(row.balance)}
+                        </span>
+                      </td>
                       <td
-                        className={`px-4 py-2 text-right ${row.overdue > 0 ? 'font-semibold text-red-700' : 'text-ink-muted'}`}
+                        className={`whitespace-nowrap py-2.5 pl-2 pr-4 text-right ${wide} ${row.overdue > 0 ? 'font-semibold text-red-700' : 'text-ink-muted'}`}
                       >
                         {money(row.overdue)}
                       </td>
@@ -512,6 +583,73 @@ function DuesReportView() {
         </>
       )}
     </>
+  );
+}
+
+/** Borderless select inside a SelectBox. */
+const boxSelect =
+  'w-full !border-0 !bg-transparent !py-0 !pl-0 !pr-6 !shadow-none !ring-0 focus:!ring-0';
+
+/** A select with an icon and a small label inside the box (Academic year, Class). */
+function SelectBox({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof Layers;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 focus-within:border-brand-navy focus-within:ring-2 focus-within:ring-brand-gold/40">
+      <Icon className="h-[18px] w-[18px] shrink-0 text-ink" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <span className="block text-[11px] leading-tight text-ink-muted">{label}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const TILE_TONES = {
+  blue: ['bg-blue-50', 'text-blue-600'],
+  amber: ['bg-amber-50', 'text-amber-600'],
+  green: ['bg-green-50', 'text-green-600'],
+  rose: ['bg-rose-50', 'text-rose-600'],
+  red: ['bg-red-50', 'text-red-600'],
+  violet: ['bg-violet-50', 'text-violet-600'],
+} as const;
+
+function ReportTile({
+  icon: Icon,
+  tone,
+  label,
+  value,
+  valueClass = 'text-brand-navy',
+}: {
+  icon: typeof Layers;
+  tone: keyof typeof TILE_TONES;
+  label: string;
+  value: string;
+  valueClass?: string;
+}) {
+  const [bg, fg] = TILE_TONES[tone];
+  return (
+    <div
+      className={`flex min-w-0 items-center gap-2.5 rounded-xl p-2.5 ring-1 ring-white sm:gap-3 sm:p-3.5 ${bg}`}
+    >
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/70 sm:h-11 sm:w-11 ${fg}`}
+      >
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[12px] text-ink sm:text-sm">{label}</p>
+        <p className={`truncate text-[17px] font-bold leading-tight sm:text-xl ${valueClass}`}>
+          {value}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -543,13 +681,121 @@ function DateRange({
   setTo: (v: string) => void;
 }) {
   return (
-    <Card className="mb-4 flex flex-wrap items-end gap-3 p-4 print:hidden">
-      <Field label="From" htmlFor="rep-from">
-        <Input id="rep-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-      </Field>
-      <Field label="To" htmlFor="rep-to">
-        <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-      </Field>
+    <Card className="mb-3 flex items-end gap-3 p-3 sm:mb-4 sm:p-4 print:hidden">
+      <CalendarDays className="mb-3 h-6 w-6 shrink-0 text-brand-navy" aria-hidden="true" />
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:max-w-md">
+        <Field label="From" htmlFor="rep-from">
+          <Input
+            id="rep-from"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </Field>
+        <Field label="To" htmlFor="rep-to">
+          <Input
+            id="rep-to"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </Field>
+      </div>
+    </Card>
+  );
+}
+
+/** Stack of coins with a sparkle (Collection summary). */
+function CoinsIllustration() {
+  return (
+    <svg viewBox="0 0 120 90" aria-hidden="true" className="h-full w-full">
+      <ellipse cx="54" cy="52" rx="50" ry="34" fill="#dbeafe" opacity="0.8" />
+      {[
+        [30, 62],
+        [30, 54],
+        [56, 66],
+        [56, 58],
+        [56, 50],
+        [56, 42],
+        [56, 34],
+      ].map(([x, y], i) => (
+        <g key={i}>
+          <rect
+            x={x - 14}
+            y={y}
+            width="28"
+            height="8"
+            rx="4"
+            fill="#bfdbfe"
+            stroke="#1e3a8a"
+            strokeWidth="2.2"
+          />
+          <ellipse cx={x} cy={y} rx="14" ry="4" fill="#eff6ff" stroke="#1e3a8a" strokeWidth="2.2" />
+        </g>
+      ))}
+      <path
+        d="M78 14l3 8M90 20l-6 5M94 33h-8"
+        stroke="#2563eb"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Collapsible card with a tinted header: label (count) and amount rows. */
+function BreakdownCard({
+  icon: Icon,
+  title,
+  rows,
+  empty,
+}: {
+  icon: typeof Layers;
+  title: string;
+  rows: { key: string; label: string; count?: number; total: number }[];
+  empty: string;
+}) {
+  const [open, setOpen] = useState(true);
+  const id = `breakdown-${title.replace(/\W+/g, '-').toLowerCase()}`;
+  return (
+    <Card className="overflow-hidden">
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={id}
+          className="flex w-full items-center gap-3 bg-blue-50/60 px-3.5 py-2.5 text-left sm:px-4 print:bg-transparent"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-sm">
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <span className="flex-1 text-[15px] font-bold text-brand-navy sm:text-base">{title}</span>
+          <ChevronDown
+            className={`h-5 w-5 text-ink transition-transform duration-200 print:hidden ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </h3>
+      <div id={id} className={open ? '' : 'hidden print:block'}>
+        {rows.length ? (
+          <ul className="divide-y divide-gray-100 px-3.5 sm:px-4">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="text-ink">
+                  {r.label}
+                  {r.count !== undefined && <span className="text-ink-muted"> ({r.count})</span>}
+                </span>
+                <span className="font-semibold text-brand-navy">{money(r.total)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-3.5 py-3 text-sm text-ink-muted sm:px-4">{empty}</p>
+        )}
+      </div>
     </Card>
   );
 }
@@ -565,75 +811,101 @@ function CollectionView() {
       {report.isLoading ? (
         <PageSpinner />
       ) : !r ? null : (
-        <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Collected" value={money(r.total)} tone="green" />
-            <Tile label="Receipts" value={String(r.receipts)} />
-            <Tile
-              label="Cheques awaiting clearance"
-              value={`${money(r.chequesPending.total)} (${r.chequesPending.count})`}
+        <div className="space-y-3 sm:space-y-4">
+          <Card className="p-3 sm:p-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="h-16 w-20 shrink-0 sm:h-20 sm:w-28 print:hidden">
+                <CoinsIllustration />
+              </div>
+              <span className="h-14 w-px shrink-0 bg-gray-200 print:hidden" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-ink sm:text-sm">Total collected</p>
+                <p className="truncate text-2xl font-bold leading-tight text-green-700 sm:text-3xl">
+                  {money(r.total)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 ring-1 ring-blue-100">
+                <ReceiptText className="h-6 w-6 text-brand-navy" aria-hidden="true" />
+                <div>
+                  <p className="text-[11.5px] text-ink sm:text-xs">Receipts</p>
+                  <p className="text-lg font-bold leading-tight text-brand-navy">{r.receipts}</p>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+              <div className="flex min-w-0 items-center gap-2 rounded-xl bg-amber-50 p-2.5 sm:gap-2.5 sm:p-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-amber-600 sm:h-9 sm:w-9">
+                  <Clock className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11.5px] leading-tight text-ink sm:text-xs">
+                    Cheques awaiting clearance
+                  </p>
+                  <p className="mt-0.5 text-[15px] font-bold text-brand-navy sm:text-lg">
+                    {money(r.chequesPending.total)} ({r.chequesPending.count})
+                  </p>
+                </div>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 rounded-xl bg-violet-50 p-2.5 sm:gap-2.5 sm:p-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-violet-600 sm:h-9 sm:w-9">
+                  <RotateCcw className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11.5px] leading-tight text-ink sm:text-xs">
+                    Voided / reversed
+                  </p>
+                  <p className="mt-0.5 text-[15px] font-bold text-brand-navy sm:text-lg">
+                    {money(r.cancelled.total)} ({r.cancelled.count})
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Card>
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+            <BreakdownCard
+              icon={CreditCard}
+              title="By payment mode"
+              empty="Nothing collected."
+              rows={r.byMode.map((m) => ({
+                key: m.paymentMode,
+                label: PAYMENT_MODE_LABELS[m.paymentMode],
+                count: m.count,
+                total: m.total,
+              }))}
             />
-            <Tile
-              label="Voided / reversed"
-              value={`${money(r.cancelled.total)} (${r.cancelled.count})`}
+            <BreakdownCard
+              icon={Layers}
+              title="By fee head"
+              empty="Nothing collected."
+              rows={r.byFeeHead.map((h) => ({ key: h.feeHead, label: h.feeHead, total: h.total }))}
+            />
+            <BreakdownCard
+              icon={CalendarDays}
+              title="By day"
+              empty="Nothing collected."
+              rows={r.byDay.map((d) => ({
+                key: d.date,
+                label: formatDate(d.date),
+                count: d.count,
+                total: d.total,
+              }))}
             />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By payment mode</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byMode.map((m) => (
-                    <tr key={m.paymentMode}>
-                      <td className="py-1.5">
-                        {PAYMENT_MODE_LABELS[m.paymentMode]}{' '}
-                        <span className="text-ink-muted">({m.count})</span>
-                      </td>
-                      <td className="py-1.5 text-right font-medium">{money(m.total)}</td>
-                    </tr>
-                  ))}
-                  {!r.byMode.length && (
-                    <tr>
-                      <td className="py-2 text-ink-muted">Nothing collected.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </Card>
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By fee head</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byFeeHead.map((h) => (
-                    <tr key={h.feeHead}>
-                      <td className="py-1.5">{h.feeHead}</td>
-                      <td className="py-1.5 text-right font-medium">{money(h.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-            <Card className="p-4">
-              <h3 className="font-semibold text-brand-navy">By day</h3>
-              <table className="mt-2 w-full text-sm">
-                <tbody className="divide-y divide-gray-100">
-                  {r.byDay.map((d) => (
-                    <tr key={d.date}>
-                      <td className="py-1.5">
-                        {formatDate(d.date)} <span className="text-ink-muted">({d.count})</span>
-                      </td>
-                      <td className="py-1.5 text-right font-medium">{money(d.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-          </div>
-        </>
+        </div>
       )}
     </>
   );
 }
+
+const ADJ_LOOK: Record<
+  (typeof ADJUSTMENT_TYPES)[number],
+  { icon: typeof Layers; tone: keyof typeof TILE_TONES; pill: string }
+> = {
+  CONCESSION: { icon: BadgePercent, tone: 'green', pill: 'bg-green-100 text-green-700' },
+  DISCOUNT: { icon: Tag, tone: 'blue', pill: 'bg-blue-100 text-blue-700' },
+  FINE: { icon: Gavel, tone: 'amber', pill: 'bg-amber-100 text-amber-800' },
+  WAIVER: { icon: Gift, tone: 'violet', pill: 'bg-violet-100 text-violet-700' },
+};
 
 function ConcessionsView() {
   const [from, setFrom] = useState(
@@ -643,6 +915,7 @@ function ConcessionsView() {
   );
   const [to, setTo] = useState(todayIso());
   const [type, setType] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const report = useConcessionReport(from, to, type || undefined);
   const r = report.data;
   const pages = useRowPages(r?.rows.length ?? 0);
@@ -654,79 +927,147 @@ function ConcessionsView() {
     };
   return (
     <>
-      <DateRange from={from} to={to} setFrom={reset(setFrom)} setTo={reset(setTo)} />
+      <Card className="mb-3 overflow-hidden sm:mb-4 print:hidden">
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((o) => !o)}
+          aria-expanded={filtersOpen}
+          aria-controls="conc-filters"
+          className="flex w-full items-center gap-3 bg-blue-50/60 px-3.5 py-2.5 text-left sm:px-4"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-brand-navy shadow-sm">
+            <Filter className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="flex-1 text-[15px] font-bold text-brand-navy sm:text-base">Filters</span>
+          <ChevronDown
+            className={`h-5 w-5 text-ink transition-transform duration-200 ${filtersOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <div id="conc-filters" hidden={!filtersOpen} className="space-y-3 p-3 sm:p-4">
+          <div className="flex items-end gap-3">
+            <CalendarDays className="mb-3 h-6 w-6 shrink-0 text-brand-navy" aria-hidden="true" />
+            <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:max-w-md">
+              <Field label="From" htmlFor="rep-from">
+                <Input
+                  id="rep-from"
+                  type="date"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => reset(setFrom)(e.target.value)}
+                />
+              </Field>
+              <Field label="To" htmlFor="rep-to">
+                <Input
+                  id="rep-to"
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => reset(setTo)(e.target.value)}
+                />
+              </Field>
+            </div>
+          </div>
+          <Select
+            value={type}
+            onChange={(e) => reset(setType)(e.target.value)}
+            aria-label="Type"
+            className="sm:max-w-xs"
+          >
+            <option value="">All types</option>
+            {ADJUSTMENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ADJUSTMENT_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </Card>
       {report.isLoading ? (
         <PageSpinner />
       ) : !r ? null : (
-        <>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="space-y-3 sm:space-y-4">
+          <Card className="grid grid-cols-2 gap-2 p-2.5 sm:gap-3 sm:p-3 lg:grid-cols-4">
             {ADJUSTMENT_TYPES.map((t) => (
-              <Tile key={t} label={ADJUSTMENT_TYPE_LABELS[t]} value={money(r.totals[t])} />
+              <ReportTile
+                key={t}
+                icon={ADJ_LOOK[t].icon}
+                tone={ADJ_LOOK[t].tone}
+                label={ADJUSTMENT_TYPE_LABELS[t]}
+                value={money(r.totals[t])}
+              />
             ))}
-          </div>
-          <Card className="overflow-x-auto">
-            <div className="border-b border-gray-200 p-4 print:hidden">
-              <Select
-                value={type}
-                onChange={(e) => reset(setType)(e.target.value)}
-                aria-label="Type"
-                className="max-w-[200px]"
-              >
-                <option value="">All types</option>
-                {ADJUSTMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {ADJUSTMENT_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </Select>
-            </div>
+          </Card>
+          <Card className="overflow-hidden">
+            <h3 className="flex items-center gap-3 border-b border-gray-100 px-3.5 py-3 sm:px-4">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-navy">
+                <FileText className="h-[18px] w-[18px]" aria-hidden="true" />
+              </span>
+              <span className="text-[15px] font-bold text-brand-navy sm:text-base">
+                Transactions <span className="font-medium text-ink-muted">({r.rows.length})</span>
+              </span>
+            </h3>
             {r.rows.length === 0 ? (
               <EmptyState title="No concessions or fines in this period" />
             ) : (
-              <table className="min-w-full text-sm">
-                <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Student</th>
-                    <th className="px-4 py-3 font-medium">Type</th>
-                    <th className="px-4 py-3 font-medium">Due · reason</th>
-                    <th className="px-4 py-3 font-medium">Approved by</th>
-                    <th className="px-4 py-3 text-right font-medium">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {r.rows.map((row, i) => (
-                    <tr key={row.id} className={pages.onPage(i) ? '' : 'hidden print:table-row'}>
-                      <td className="px-4 py-2 text-ink-muted">{formatDate(row.effectiveDate)}</td>
-                      <td className="px-4 py-2">
-                        <Link
-                          to={`/admin/fees/students/${row.student.id}`}
-                          className="font-medium text-brand-navy hover:underline"
-                        >
-                          {row.student.fullName}
-                        </Link>
-                        <div className="text-xs text-ink-muted">
-                          {row.student.className} – {row.student.sectionName}
+              <ul className="divide-y divide-gray-100" aria-label="Concessions and fines">
+                {r.rows.map((row, i) => {
+                  const [day, month, year] = formatDate(row.effectiveDate).split(' ');
+                  return (
+                    <li
+                      key={row.id}
+                      className={`flex gap-3 px-3.5 py-3 sm:px-4 ${pages.onPage(i) ? '' : 'hidden print:flex'}`}
+                    >
+                      <p className="w-14 shrink-0 border-r border-gray-100 pr-2 text-[13px] leading-snug text-ink sm:w-20 sm:text-sm">
+                        <span className="whitespace-nowrap">
+                          {day} {month}
+                        </span>{' '}
+                        <span className="whitespace-nowrap">{year}</span>
+                      </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2">
+                          <Link
+                            to={`/admin/fees/students/${row.student.id}`}
+                            className="min-w-0 flex-1 truncate text-[14px] font-bold text-brand-navy hover:underline sm:text-[15px]"
+                          >
+                            {row.student.fullName}
+                          </Link>
+                          <span className="shrink-0 rounded-lg bg-blue-50 px-2.5 py-0.5 text-[14px] font-bold text-brand-navy sm:text-[15px]">
+                            {row.adjustmentType === 'FINE' ? '+' : ''}
+                            {money(row.amount)}
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-2">
-                        <Badge tone={row.adjustmentType === 'FINE' ? 'amber' : 'navy'}>
-                          {ADJUSTMENT_TYPE_LABELS[row.adjustmentType]}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2 text-ink-muted">
-                        {row.due} · {row.reason}
-                      </td>
-                      <td className="px-4 py-2 text-ink-muted">{row.approvedBy}</td>
-                      <td className="px-4 py-2 text-right font-medium">{money(row.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <p className="text-[12.5px] leading-snug text-ink-muted sm:text-[13px]">
+                          {row.student.className} – {row.student.sectionName} · {row.due}
+                        </p>
+                        {row.reason && (
+                          <p className="text-[12px] italic leading-snug text-ink-muted">
+                            “{row.reason}”
+                          </p>
+                        )}
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold sm:text-xs ${ADJ_LOOK[row.adjustmentType].pill}`}
+                          >
+                            {ADJUSTMENT_TYPE_LABELS[row.adjustmentType]}
+                          </span>
+                          <span className="text-[11.5px] text-ink-muted sm:text-xs">
+                            Approved by: {row.approvedBy}
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-            {r.rows.length > 0 && <ReportPagination pages={pages} />}
+            {r.rows.length > 0 && (
+              <div className="border-t border-gray-100">
+                <ReportPagination pages={pages} />
+              </div>
+            )}
           </Card>
-        </>
+        </div>
       )}
     </>
   );
