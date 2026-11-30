@@ -14,13 +14,25 @@ import {
   ArrowLeft,
   BadgeCheck,
   CalendarDays,
+  Car,
   ChevronRight,
   CircleCheck,
+  Coins,
+  HeartPulse,
   History,
+  House,
+  Layers,
+  Pencil,
   PencilLine,
+  Percent,
   Play,
+  Plus,
   Printer,
+  ReceiptText,
   SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+  Umbrella,
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -545,51 +557,39 @@ export function SalaryComponentsPage() {
     <div className="max-w-3xl">
       <Link
         to="/admin/payroll"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 text-[15px] text-ink hover:text-brand-navy hover:underline sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Payroll
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" /> Payroll
       </Link>
-      <PageHeader
+      <OpsPageHeader
+        icon={Layers}
         title="Salary components"
         description="The earning and deduction heads used on payslips."
-        actions={manage && <Button onClick={() => setEditing('new')}>New component</Button>}
+        actions={
+          manage && (
+            <Button onClick={() => setEditing('new')} className="min-w-[11rem]">
+              <Plus className="h-4 w-4" aria-hidden="true" /> New component
+            </Button>
+          )
+        }
       />
-      <Card>
-        {components.isLoading ? (
-          <PageSpinner />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Name</Th>
-                <Th>Type</Th>
-                <Th>Status</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {components.data?.map((c) => (
-                <tr key={c.id}>
-                  <Td>{c.name}</Td>
-                  <Td>{c.componentType === 'EARNING' ? 'Earning' : 'Deduction'}</Td>
-                  <Td>
-                    <Badge tone={c.isActive ? 'green' : 'gray'}>
-                      {c.isActive ? 'In use' : 'Not in use'}
-                    </Badge>
-                  </Td>
-                  <Td right>
-                    {manage && (
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>
-                        Edit
-                      </Button>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
+      {components.isLoading ? (
+        <PageSpinner />
+      ) : !components.data?.length ? (
+        <Card>
+          <EmptyState icon={Layers} title="No salary components yet" />
+        </Card>
+      ) : (
+        <ul className="space-y-2" aria-label="Salary components">
+          {components.data.map((c) => (
+            <ComponentRow
+              key={c.id}
+              component={c}
+              onEdit={manage ? () => setEditing(c) : undefined}
+            />
+          ))}
+        </ul>
+      )}
       {editing && (
         <ComponentModal
           component={editing === 'new' ? null : editing}
@@ -597,6 +597,63 @@ export function SalaryComponentsPage() {
         />
       )}
     </div>
+  );
+}
+
+/** An icon and tile colour that suit a salary head (basic, DA, HRA, PF, ESI, tax…). */
+function componentLook(c: SalaryComponentItem): [typeof Wallet, string] {
+  const n = c.name.toLowerCase();
+  if (/basic/.test(n)) return [Wallet, 'bg-blue-50 text-blue-700'];
+  if (/dearness|\bda\b/.test(n)) return [Coins, 'bg-violet-50 text-violet-700'];
+  if (/house|hra|rent/.test(n)) return [House, 'bg-amber-50 text-amber-600'];
+  if (/convey|transport|travel/.test(n)) return [Car, 'bg-sky-50 text-sky-700'];
+  if (/provident|\bpf\b/.test(n)) return [Umbrella, 'bg-violet-50 text-violet-700'];
+  if (/esi|health|medical/.test(n)) return [HeartPulse, 'bg-rose-50 text-rose-600'];
+  if (/professional/.test(n)) return [Percent, 'bg-green-50 text-green-700'];
+  if (/income|tds/.test(n)) return [ReceiptText, 'bg-blue-50 text-blue-700'];
+  if (/leave|lwp|absen/.test(n)) return [CalendarDays, 'bg-amber-50 text-amber-600'];
+  return c.componentType === 'EARNING'
+    ? [TrendingUp, 'bg-green-50 text-green-700']
+    : [TrendingDown, 'bg-red-50 text-red-600'];
+}
+
+/** One salary head: icon, name, earning / deduction, in use or not, and Edit. */
+function ComponentRow({
+  component: c,
+  onEdit,
+}: {
+  component: SalaryComponentItem;
+  onEdit?: () => void;
+}) {
+  const [Icon, tone] = componentLook(c);
+  return (
+    <li className="flex items-center gap-3 rounded-xl border border-gray-200/80 bg-white p-3 shadow-sm shadow-gray-200/40 sm:p-3.5">
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-bold leading-snug text-brand-navy">{c.name}</span>
+        <span className="block text-[13px] text-ink-muted">
+          {c.componentType === 'EARNING' ? 'Earning' : 'Deduction'}
+        </span>
+      </span>
+      <span className="h-8 w-px shrink-0 bg-gray-200" aria-hidden="true" />
+      <span
+        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${c.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-ink-muted'}`}
+      >
+        {c.isActive ? 'In use' : 'Not in use'}
+      </span>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${c.name}`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink transition-colors hover:bg-blue-50 hover:text-brand-navy"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+    </li>
   );
 }
 
