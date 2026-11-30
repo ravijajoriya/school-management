@@ -1,5 +1,5 @@
 import type { StudentListItem } from '@school/shared';
-import { Search, X } from 'lucide-react';
+import { Search, X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Input } from '@/components/ui';
 import { useStudents } from '@/features/admin/people-api';
@@ -111,5 +111,39 @@ export function StudentFinder({
         </ul>
       )}
     </Field>
+  );
+}
+
+/** Operations page title: icon tile, title with the gold underline, description and actions. */
+export function OpsPageHeader({
+  icon: Icon,
+  title,
+  description,
+  actions,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-3 sm:mb-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
+          <Icon className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
+            {title}
+          </h1>
+          <span
+            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+      <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">{description}</p>
+      {actions && <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">{actions}</div>}
+    </div>
   );
 }

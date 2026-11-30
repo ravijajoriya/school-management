@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate } from '@/lib/format';
 import { initials } from '@/lib/list-tone';
+import { OpsPageHeader } from './OpsParts';
 
 const crewLine = (v: { driver: CrewMember | null; conductor: CrewMember | null }) =>
   [
@@ -141,7 +142,7 @@ export function RouteCard({ route: r, onEdit }: { route: RouteItem; onEdit?: () 
   );
 }
 
-/** Transport page title: bus tile, title with the gold underline, description and actions. */
+/** Transport page title (bus tile), description and actions. */
 export function TransportHeader({
   description,
   actions,
@@ -149,26 +150,7 @@ export function TransportHeader({
   description: ReactNode;
   actions?: ReactNode;
 }) {
-  return (
-    <div className="mb-3 sm:mb-5">
-      <div className="flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-navy ring-1 ring-blue-100 sm:h-12 sm:w-12">
-          <Bus className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-brand-navy sm:text-3xl">
-            Transport
-          </h1>
-          <span
-            className="mt-1.5 block h-1 w-10 rounded-full bg-gradient-to-r from-brand-gold to-amber-400 sm:w-12"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
-      <p className="mt-2.5 text-[13px] leading-snug text-ink-muted sm:text-base">{description}</p>
-      {actions && <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">{actions}</div>}
-    </div>
-  );
+  return <OpsPageHeader icon={Bus} title="Transport" description={description} actions={actions} />;
 }
 
 /** A student on school transport: class, route / stop, from and until; `onEnd` shows End. */
