@@ -44,12 +44,14 @@ import {
   Modal,
   PageHeader,
   PageSpinner,
+  Pagination,
   Select,
   Textarea,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
 import { formatDate, todayIso } from '@/lib/format';
+import { useRowPages } from '@/lib/use-row-pages';
 import { StudentFinder, Td, Th } from '../components/OpsParts';
 import { RouteCard } from '../components/RouteParts';
 import { tbodyClass, theadClass, useFormErrors } from '../ops-utils';
@@ -465,6 +467,7 @@ export function TransportStudentsPage() {
   const routes = useRoutes();
   const [routeId, setRouteId] = useState('');
   const list = useTransportAssignments({ routeId: routeId || undefined });
+  const pages = useRowPages(list.data?.length ?? 0);
   const end = useEndTransport();
   const [assigning, setAssigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -509,7 +512,10 @@ export function TransportStudentsPage() {
             <Select
               id="ts-route"
               value={routeId}
-              onChange={(e) => setRouteId(e.target.value)}
+              onChange={(e) => {
+                setRouteId(e.target.value);
+                pages.setPage(1);
+              }}
               className="max-w-xs"
             >
               <option value="">All routes</option>
@@ -526,46 +532,59 @@ export function TransportStudentsPage() {
         ) : !list.data?.length ? (
           <EmptyState title="No students assigned" />
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <Th>Student</Th>
-                <Th>Route / stop</Th>
-                <Th>From</Th>
-                <Th>Until</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody className={tbodyClass}>
-              {list.data.map((a) => (
-                <tr key={a.id}>
-                  <Td>
-                    <div className="font-medium text-ink">{a.student.fullName}</div>
-                    <div className="text-xs text-ink-muted">
-                      {a.student.className} – {a.student.sectionName} · {a.student.admissionNumber}
-                    </div>
-                  </Td>
-                  <Td>
-                    {a.route.name}
-                    {a.stop && <div className="text-xs text-ink-muted">{a.stop.name}</div>}
-                  </Td>
-                  <Td>{formatDate(a.startDate)}</Td>
-                  <Td>{a.endDate ? formatDate(a.endDate) : 'Ongoing'}</Td>
-                  <Td right>
-                    {manage && !a.endDate && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onEnd(a.id, a.student.fullName)}
-                      >
-                        End
-                      </Button>
-                    )}
-                  </Td>
+          <>
+            <table className="min-w-full text-sm">
+              <thead className={theadClass}>
+                <tr>
+                  <Th>Student</Th>
+                  <Th>Route / stop</Th>
+                  <Th>From</Th>
+                  <Th>Until</Th>
+                  <Th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className={tbodyClass}>
+                {list.data
+                  .filter((_, i) => pages.onPage(i))
+                  .map((a) => (
+                    <tr key={a.id}>
+                      <Td>
+                        <div className="font-medium text-ink">{a.student.fullName}</div>
+                        <div className="text-xs text-ink-muted">
+                          {a.student.className} – {a.student.sectionName} ·{' '}
+                          {a.student.admissionNumber}
+                        </div>
+                      </Td>
+                      <Td>
+                        {a.route.name}
+                        {a.stop && <div className="text-xs text-ink-muted">{a.stop.name}</div>}
+                      </Td>
+                      <Td>{formatDate(a.startDate)}</Td>
+                      <Td>{a.endDate ? formatDate(a.endDate) : 'Ongoing'}</Td>
+                      <Td right>
+                        {manage && !a.endDate && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => onEnd(a.id, a.student.fullName)}
+                          >
+                            End
+                          </Button>
+                        )}
+                      </Td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            <Pagination
+              page={pages.page}
+              totalPages={pages.totalPages}
+              total={pages.total}
+              onChange={pages.setPage}
+              pageSize={pages.pageSize}
+              onPageSizeChange={pages.setPageSize}
+            />
+          </>
         )}
       </Card>
       {assigning && <AssignModal routes={routes.data ?? []} onClose={() => setAssigning(false)} />}
