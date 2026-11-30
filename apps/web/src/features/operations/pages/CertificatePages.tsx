@@ -10,18 +10,21 @@ import {
 import {
   ArrowLeft,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   Eye,
   FileBadge,
+  FilePen,
   FilePlus2,
   FileText,
+  Info,
   Layers,
   Pencil,
   Plus,
   Printer,
   Settings,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
@@ -36,6 +39,7 @@ import {
   PageSpinner,
   Pagination,
   Select,
+  Textarea,
 } from '@/components/ui';
 import { usePrivateImage, useSectionOptions, useYearSelection } from '@/features/admin/people-api';
 import { useAuth } from '@/features/auth/auth-context';
@@ -440,6 +444,15 @@ function TemplateCard({
   );
 }
 
+const FEATURED_PLACEHOLDERS = [
+  'student_name',
+  'admission_number',
+  'date_of_birth',
+  'class_name',
+  'section_name',
+  'academic_year',
+];
+
 function TemplateModal({
   template,
   onClose,
@@ -455,6 +468,24 @@ function TemplateModal({
     templateHtml: template?.templateHtml ?? '',
     isActive: template?.isActive ?? true,
   });
+  const [helpOpen, setHelpOpen] = useState(true);
+  const [allPlaceholders, setAllPlaceholders] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
+  const wording = useRef<HTMLTextAreaElement>(null);
+  /** Puts {{key}} into the wording where the cursor is (or at the end). */
+  const insert = (key: string) => {
+    const tag = `{{${key}}}`;
+    const el = wording.current;
+    const text = form.templateHtml;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setForm({ ...form, templateHtml: text.slice(0, start) + tag + text.slice(end) });
+    setAdded(tag);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + tag.length, start + tag.length);
+    });
+  };
   const submit = async () => {
     errs.reset();
     try {
@@ -464,18 +495,32 @@ function TemplateModal({
       errs.capture(e);
     }
   };
+  const chip = (key: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => insert(key)}
+      title={CERTIFICATE_PLACEHOLDERS[key]}
+      aria-label={`Add {{${key}}} (${CERTIFICATE_PLACEHOLDERS[key]})`}
+      className="rounded-full bg-blue-50 px-3 py-1 font-mono text-[12.5px] text-brand-navy transition-colors hover:bg-blue-100"
+    >
+      {`{{${key}}}`}
+    </button>
+  );
   return (
     <Modal
       open
       size="lg"
+      icon={template ? FilePen : FilePlus2}
+      tone="blue"
       onClose={onClose}
       title={template ? `Edit ${template.name}` : 'New certificate template'}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={submit} loading={save.isPending}>
+          <Button onClick={submit} loading={save.isPending} className="flex-1 sm:flex-none">
             Save
           </Button>
         </>
@@ -489,6 +534,8 @@ function TemplateModal({
               id="ct-code"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+              placeholder="e.g. TC"
+              autoCapitalize="characters"
             />
           </Field>
           <Field label="Title" htmlFor="ct-name" error={errs.fields.name} required>
@@ -496,35 +543,83 @@ function TemplateModal({
               id="ct-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="e.g. Transfer Certificate"
             />
           </Field>
         </div>
-        <Field
-          label="Wording"
-          htmlFor="ct-text"
-          error={errs.fields.templateHtml}
-          hint="Plain text. Leave a blank line between paragraphs."
-        >
-          <textarea
+        <Field label="Wording" htmlFor="ct-text" error={errs.fields.templateHtml}>
+          <Textarea
+            ref={wording}
             id="ct-text"
-            rows={12}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-xs"
+            rows={8}
             value={form.templateHtml}
             onChange={(e) => setForm({ ...form, templateHtml: e.target.value })}
+            placeholder="Enter the certificate wording…"
+            className="sm:!min-h-[16rem]"
           />
+          <p className="flex items-start gap-1.5 text-[12.5px] text-ink-muted">
+            <Info className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
+            Plain text. Leave a blank line between paragraphs.
+          </p>
         </Field>
-        <details className="text-xs text-ink-muted">
-          <summary className="cursor-pointer font-medium text-ink">
-            Placeholders you can use
-          </summary>
-          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-            {Object.entries(CERTIFICATE_PLACEHOLDERS).map(([k, v]) => (
-              <li key={k}>
-                <code>{`{{${k}}}`}</code> — {v}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <section className="rounded-xl border border-gray-200 bg-white">
+          <button
+            type="button"
+            onClick={() => setHelpOpen((o) => !o)}
+            aria-expanded={helpOpen}
+            aria-controls="ct-placeholders"
+            className="flex w-full items-center gap-3 p-3 text-left sm:p-4"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 font-mono text-[15px] font-bold text-violet-700">
+              {'{ }'}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-brand-navy">
+                Placeholders you can use
+              </span>
+              <span className="block text-[12.5px] text-ink-muted">
+                Tap one to add it to the wording.
+              </span>
+            </span>
+            <ChevronDown
+              className={`h-5 w-5 shrink-0 text-ink transition-transform ${helpOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+          {helpOpen && (
+            <div id="ct-placeholders" className="border-t border-gray-100 p-3 sm:p-4">
+              {allPlaceholders ? (
+                <ul className="grid gap-1.5 sm:grid-cols-2">
+                  {Object.entries(CERTIFICATE_PLACEHOLDERS).map(([k, v]) => (
+                    <li key={k} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {chip(k)}
+                      <span className="text-[12px] text-ink-muted">{v}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex flex-wrap gap-2">{FEATURED_PLACEHOLDERS.map(chip)}</div>
+              )}
+              <button
+                type="button"
+                onClick={() => setAllPlaceholders((a) => !a)}
+                aria-expanded={allPlaceholders}
+                className="mt-3 inline-flex items-center gap-1 text-[14px] font-medium text-blue-700 hover:underline"
+              >
+                {allPlaceholders
+                  ? 'Show fewer'
+                  : `View all ${Object.keys(CERTIFICATE_PLACEHOLDERS).length} placeholders`}
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${allPlaceholders ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <p className="sr-only" role="status">
+                {added ? `Added ${added} to the wording` : ''}
+              </p>
+            </div>
+          )}
+        </section>
         {template && (
           <Checkbox
             label="Active"
