@@ -12,7 +12,18 @@ import {
   type EnquiryDetail,
   type EnquiryStatus,
 } from '@school/shared';
-import { ArrowLeft, Filter, GraduationCap, Mail, Phone, Plus } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarCheck,
+  CalendarDays,
+  Check,
+  Filter,
+  GraduationCap,
+  Clock,
+  History,
+  Plus,
+  Users,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -35,7 +46,7 @@ import { IconSelect, SearchBox } from '@/components/common/ListParts';
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
-import { formatDate, formatDateTime, fromLocalInput } from '@/lib/format';
+import { formatDateTime, fromLocalInput } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useMediaQuery } from '@/lib/use-media-query';
 import {
@@ -51,6 +62,15 @@ import {
   useUpdateEnquiry,
 } from '../cms-api';
 import { ConvertEnquiryModal } from '../students/ConvertEnquiryModal';
+import {
+  EnquiryDetailsCard,
+  EnquiryHero,
+  SectionBadge,
+  SectionCard,
+  SoftPillButton,
+  VIOLET_BUTTON,
+  VIOLET_FOCUS,
+} from './EnquiryDetailParts';
 import { EnquiryCard, EnquiryCounts } from './EnquiryParts';
 import { usePagination } from '@/lib/use-pagination';
 
@@ -338,6 +358,17 @@ function describeChange(before: unknown, after: unknown): string {
   return parts.join(', ');
 }
 
+const OUTCOMES = [
+  'Called parent',
+  'Visit booked',
+  'No answer',
+  'Call back later',
+  'Details shared',
+  'Not interested',
+] as const;
+const OTHER_OUTCOME = '__other';
+const EMPTY_FOLLOW_UP = { notes: '', outcome: '', other: '', status: '', nextFollowUpAt: '' };
+
 function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.ENQUIRIES_MANAGE);
@@ -348,7 +379,16 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const update = useUpdateEnquiry(enquiry.id);
   const addFollowUp = useAddFollowUp(enquiry.id);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ notes: '', outcome: '', status: '', nextFollowUpAt: '' });
+  const [form, setForm] = useState(EMPTY_FOLLOW_UP);
+  // Phones start with only the follow-up form open; wide screens show everything.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const [open, setOpen] = useState(() => ({
+    add: true,
+    followUps: wide,
+    assignment: wide,
+    history: wide,
+  }));
+  const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const change = async (input: Parameters<typeof update.mutateAsync>[0]) => {
     setError(null);
@@ -362,14 +402,16 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const submitFollowUp = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    const outcome = form.outcome === OTHER_OUTCOME ? form.other.trim() : form.outcome;
     try {
       await addFollowUp.mutateAsync({
         notes: form.notes,
-        outcome: form.outcome || undefined,
+        outcome: outcome || undefined,
         status: (form.status || undefined) as EnquiryStatus | undefined,
         nextFollowUpAt: fromLocalInput(form.nextFollowUpAt),
       });
-      setForm({ notes: '', outcome: '', status: '', nextFollowUpAt: '' });
+      setForm(EMPTY_FOLLOW_UP);
+      setOpen((o) => ({ ...o, followUps: true }));
     } catch (err) {
       setError(
         errorMessages(err)
@@ -379,24 +421,64 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
     }
   };
 
+  const followUpsCard = (
+    <SectionCard
+      id="enquiry-follow-ups"
+      icon={Clock}
+      title={`Follow-ups (${enquiry.followUps.length})`}
+      open={open.followUps}
+      onToggle={() => toggle('followUps')}
+    >
+      {enquiry.followUps.length === 0 ? (
+        <p className="text-sm text-ink-muted">No follow-ups yet.</p>
+      ) : (
+        <ol className="space-y-4">
+          {enquiry.followUps.map((f) => (
+            <li key={f.id} className="border-l-2 border-violet-300 pl-3.5">
+              <p className="text-[12.5px] text-ink-muted">
+                {formatDateTime(f.followUpAt)} · {f.user.fullName}
+              </p>
+              {f.outcome && (
+                <p className="mt-1 inline-block rounded-full bg-violet-100 px-2.5 py-0.5 text-[12.5px] font-semibold text-violet-800">
+                  {f.outcome}
+                </p>
+              )}
+              {f.notes && <p className="mt-1 whitespace-pre-line text-sm text-ink">{f.notes}</p>}
+              {f.nextFollowUpAt && (
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12.5px] text-violet-700">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Next follow-up: {formatDateTime(f.nextFollowUpAt)}
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </SectionCard>
+  );
+
   return (
-    <div className="max-w-5xl">
+    <div className={`max-w-5xl ${VIOLET_FOCUS}`}>
       <Link
         to="/admin/enquiries"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-[15px] text-indigo-950 shadow-sm shadow-violet-200/50 ring-1 ring-violet-100 hover:text-violet-700 sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All enquiries
+        <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" /> All enquiries
       </Link>
-      <PageHeader
-        title={enquiry.studentName}
-        description={`${enquiry.referenceNumber} · ${enquiry.classSought.name} · received ${formatDateTime(enquiry.submittedAt)} via ${ENQUIRY_SOURCE_LABELS[enquiry.source]}`}
-        actions={
-          !enquiry.convertedStudent &&
-          canConvert && <Button onClick={() => setConverting(true)}>Convert to student</Button>
-        }
-      />
+      <EnquiryHero enquiry={enquiry} />
+      {!enquiry.convertedStudent && canConvert && (
+        <div className="mb-3 flex justify-center sm:mb-4 sm:justify-end">
+          <SoftPillButton
+            icon={GraduationCap}
+            onClick={() => setConverting(true)}
+            className="min-w-[16rem] sm:min-w-0"
+          >
+            Convert to student
+          </SoftPillButton>
+        </div>
+      )}
       {enquiry.convertedStudent && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone="success">
             Admitted as{' '}
             <Link
@@ -417,82 +499,49 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
         />
       )}
       {error && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert>{error}</Alert>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">Details</h2>
-            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-ink-muted">Parent</dt>
-                <dd className="font-medium text-ink">{enquiry.guardianName}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Contact</dt>
-                <dd className="space-y-1">
-                  <a
-                    href={`tel:${enquiry.phone}`}
-                    className="flex items-center gap-1 text-brand-navy hover:underline"
-                  >
-                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                    {enquiry.phone}
-                  </a>
-                  {enquiry.email && (
-                    <a
-                      href={`mailto:${enquiry.email}`}
-                      className="flex items-center gap-1 text-brand-navy hover:underline"
-                    >
-                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                      {enquiry.email}
-                    </a>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Class sought</dt>
-                <dd className="text-ink">{enquiry.classSought.name}</dd>
-              </div>
-              {enquiry.dateOfBirth && (
-                <div>
-                  <dt className="text-ink-muted">Date of birth</dt>
-                  <dd className="text-ink">{formatDate(enquiry.dateOfBirth)}</dd>
-                </div>
-              )}
-            </dl>
-            {enquiry.message && (
-              <div className="mt-4 rounded-md bg-surface p-3 text-sm">
-                <p className="text-xs font-medium uppercase text-ink-muted">Message</p>
-                <p className="mt-1 whitespace-pre-line text-ink">{enquiry.message}</p>
-              </div>
-            )}
-          </Card>
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[1fr_320px] lg:items-start">
+        <div className="space-y-3 sm:space-y-4">
+          <EnquiryDetailsCard enquiry={enquiry} />
 
           {canManage && (
-            <Card className="p-5">
-              <h2 className="font-semibold text-brand-navy">Add follow-up</h2>
-              <form onSubmit={submitFollowUp} className="mt-3 space-y-3">
+            <SectionCard
+              id="enquiry-add-follow-up"
+              icon={CalendarCheck}
+              title="Add follow-up"
+              open={open.add}
+              onToggle={() => toggle('add')}
+            >
+              <form onSubmit={submitFollowUp} className="space-y-3">
                 <Field label="What happened?" htmlFor="fu-notes" required>
                   <textarea
                     id="fu-notes"
-                    rows={3}
-                    className={textarea}
+                    rows={2}
+                    className={`${textarea} text-base placeholder:italic sm:text-sm`}
                     value={form.notes}
                     onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                     placeholder="e.g. Called the parent, campus visit booked for Saturday 10 AM"
                   />
                 </Field>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                   <Field label="Outcome" htmlFor="fu-out">
-                    <Input
+                    <Select
                       id="fu-out"
                       value={form.outcome}
                       onChange={(e) => setForm((f) => ({ ...f, outcome: e.target.value }))}
-                      placeholder="Visit booked"
-                    />
+                    >
+                      <option value="">Choose…</option>
+                      {OUTCOMES.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                      <option value={OTHER_OUTCOME}>Other…</option>
+                    </Select>
                   </Field>
                   <Field label="Change status to" htmlFor="fu-status">
                     <Select
@@ -508,91 +557,114 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Next follow-up" htmlFor="fu-next">
-                    <Input
-                      id="fu-next"
-                      type="datetime-local"
-                      value={form.nextFollowUpAt}
-                      onChange={(e) => setForm((f) => ({ ...f, nextFollowUpAt: e.target.value }))}
-                    />
-                  </Field>
+                  {form.outcome === OTHER_OUTCOME && (
+                    <div className="col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-2">
+                      <Field label="Other outcome" htmlFor="fu-other">
+                        <Input
+                          id="fu-other"
+                          maxLength={60}
+                          value={form.other}
+                          onChange={(e) => setForm((f) => ({ ...f, other: e.target.value }))}
+                          placeholder="e.g. Asked for fee details"
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  <div className="col-span-2 lg:col-span-1 lg:col-start-3 lg:row-start-1">
+                    <Field label="Next follow-up" htmlFor="fu-next">
+                      <div className="relative">
+                        <CalendarDays
+                          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          id="fu-next"
+                          type="datetime-local"
+                          className="!pl-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                          value={form.nextFollowUpAt}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, nextFollowUpAt: e.target.value }))
+                          }
+                        />
+                      </div>
+                    </Field>
+                  </div>
                 </div>
-                <Button type="submit" loading={addFollowUp.isPending} disabled={!form.notes.trim()}>
-                  Save follow-up
-                </Button>
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    loading={addFollowUp.isPending}
+                    disabled={!form.notes.trim()}
+                    className={`w-full !rounded-lg !py-2.5 text-[15px] !font-semibold sm:w-auto sm:px-6 ${VIOLET_BUTTON}`}
+                  >
+                    <Check className="h-[18px] w-[18px]" aria-hidden="true" /> Save follow-up
+                  </Button>
+                </div>
               </form>
-            </Card>
+            </SectionCard>
           )}
 
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">Follow-ups</h2>
-            {enquiry.followUps.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-muted">No follow-ups yet.</p>
-            ) : (
-              <ol className="mt-3 space-y-4">
-                {enquiry.followUps.map((f) => (
-                  <li key={f.id} className="border-l-2 border-brand-gold pl-4">
-                    <p className="text-xs text-ink-muted">
-                      {formatDateTime(f.followUpAt)} · {f.user.fullName}
-                      {f.outcome && (
-                        <>
-                          {' '}
-                          · <span className="font-medium text-ink">{f.outcome}</span>
-                        </>
-                      )}
-                    </p>
-                    {f.notes && (
-                      <p className="mt-1 whitespace-pre-line text-sm text-ink">{f.notes}</p>
-                    )}
-                    {f.nextFollowUpAt && (
-                      <p className="mt-1 text-xs text-brand-navy">
-                        Next follow-up: {formatDateTime(f.nextFollowUpAt)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Card>
+          {followUpsCard}
         </div>
 
-        <div className="space-y-6">
-          <Card className="space-y-4 p-5">
-            <Field label="Status" htmlFor="d-status">
-              <Select
-                id="d-status"
-                value={enquiry.status}
-                disabled={!canManage || update.isPending}
-                onChange={(e) => change({ status: e.target.value as EnquiryStatus })}
-              >
-                {ENQUIRY_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {ENQUIRY_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Assigned to" htmlFor="d-assignee">
-              <Select
-                id="d-assignee"
-                value={enquiry.assignedTo?.id ?? ''}
-                disabled={!canManage || update.isPending}
-                onChange={(e) => change({ assignedToId: e.target.value || null })}
-              >
-                <option value="">Unassigned</option>
-                {assignees.data?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </Card>
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">History</h2>
-            <ol className="mt-3 space-y-3 text-sm">
+        <div className="space-y-3 sm:space-y-4">
+          <SectionCard
+            id="enquiry-assignment"
+            icon={Users}
+            title="Assignment"
+            badge={<SectionBadge>{enquiry.assignedTo?.fullName ?? 'Unassigned'}</SectionBadge>}
+            open={open.assignment}
+            onToggle={() => toggle('assignment')}
+          >
+            <div className="space-y-3">
+              <Field label="Assigned to" htmlFor="d-assignee">
+                <Select
+                  id="d-assignee"
+                  value={enquiry.assignedTo?.id ?? ''}
+                  disabled={!canManage || update.isPending}
+                  onChange={(e) => change({ assignedToId: e.target.value || null })}
+                >
+                  <option value="">Unassigned</option>
+                  {assignees.data?.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Status" htmlFor="d-status">
+                <Select
+                  id="d-status"
+                  value={enquiry.status}
+                  disabled={!canManage || update.isPending}
+                  onChange={(e) => change({ status: e.target.value as EnquiryStatus })}
+                >
+                  {ENQUIRY_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {ENQUIRY_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </SectionCard>
+          <SectionCard
+            id="enquiry-history"
+            icon={History}
+            title="History"
+            open={open.history}
+            onToggle={() => toggle('history')}
+          >
+            {enquiry.history.length === 0 && (
+              <p className="text-sm text-ink-muted">No history yet.</p>
+            )}
+            <ol className="space-y-3 text-sm">
               {enquiry.history.map((h, i) => (
-                <li key={i}>
+                <li key={i} className="relative pl-5">
+                  <span
+                    className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-violet-500"
+                    aria-hidden="true"
+                  />
                   <p className="text-ink">
                     {HISTORY_LABELS[h.action] ?? h.action}
                     {describeChange(h.before, h.after) && (
@@ -606,7 +678,7 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
                 </li>
               ))}
             </ol>
-          </Card>
+          </SectionCard>
         </div>
       </div>
     </div>
