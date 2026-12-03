@@ -11,7 +11,19 @@ import {
   type MediaItem,
   type NoticeItem,
 } from '@school/shared';
-import { EyeOff, Pencil, Trash2, Upload } from 'lucide-react';
+import {
+  CircleCheck,
+  EyeOff,
+  FileText,
+  Filter,
+  Megaphone,
+  Pencil,
+  PencilLine,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import {
   Alert,
@@ -49,6 +61,8 @@ import {
 } from '../cms-api';
 import { usePagination } from '@/lib/use-pagination';
 import { useConfirm } from '@/lib/dialogs';
+import { OpsPageHeader } from '@/features/operations/components/OpsParts';
+import { AnnouncementCard } from './AnnouncementParts';
 
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
@@ -121,37 +135,56 @@ export function AnnouncementsAdminPage() {
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const debounced = useDebouncedValue(search);
   const list = useAnnouncements({ status: status || undefined, search: debounced, page, pageSize });
+  // Counts for the strip (one-row queries; only the totals are used).
+  const all = useAnnouncements({ page: 1, pageSize: 1 });
+  const published = useAnnouncements({ status: 'PUBLISHED', page: 1, pageSize: 1 });
+  const drafts = useAnnouncements({ status: 'DRAFT', page: 1, pageSize: 1 });
   const remove = useDeleteAnnouncement();
   const [editing, setEditing] = useState<AnnouncementItem | 'new' | null>(null);
 
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={Megaphone}
         title="Announcements"
         description="Public notices shown on the home page and the Announcements page."
-        actions={<Button onClick={() => setEditing('new')}>New announcement</Button>}
+        actions={
+          <Button onClick={() => setEditing('new')} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New announcement
+          </Button>
+        }
       />
-      <Card>
-        <div className="filter-bar flex flex-wrap gap-3 border-b border-gray-200 p-4">
+      <div className="mb-3 flex gap-2 sm:mb-4 sm:gap-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
           <Input
             type="search"
-            placeholder="Search titles"
-            className="max-w-xs"
+            placeholder="Search…"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
             aria-label="Search announcements"
+            className="!pl-10"
+          />
+        </div>
+        <div className="relative w-[10.5rem] shrink-0 sm:w-48">
+          <Filter
+            className="pointer-events-none absolute left-3 top-1/2 z-10 h-[18px] w-[18px] -translate-y-1/2 text-ink"
+            aria-hidden="true"
           />
           <Select
-            className="max-w-[180px]"
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as AnnouncementStatus | '');
               setPage(1);
             }}
             aria-label="Filter by status"
+            className="!pl-9"
           >
             <option value="">All statuses</option>
             {ANNOUNCEMENT_STATUSES.map((s) => (
@@ -161,48 +194,61 @@ export function AnnouncementsAdminPage() {
             ))}
           </Select>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
+      </div>
+      {all.data && (
+        <div className="mb-3 grid grid-cols-3 rounded-xl bg-blue-50/80 py-3 sm:mb-4 [&>*+*]:border-l [&>*+*]:border-blue-200">
+          {(
+            [
+              [FileText, 'text-blue-700', all.data.total, 'Total'],
+              [CircleCheck, 'text-green-600', published.data?.total ?? 0, 'Published'],
+              [PencilLine, 'text-ink-muted', drafts.data?.total ?? 0, 'Draft'],
+            ] as const
+          ).map(([Icon, tone, n, label]) => (
+            <div key={label} className="flex items-center justify-center gap-2 sm:gap-3">
+              <Icon className={`h-6 w-6 shrink-0 sm:h-7 sm:w-7 ${tone}`} aria-hidden="true" />
+              <div>
+                <p className="text-[17px] font-bold leading-tight text-brand-navy">{n}</p>
+                <p className="text-[12.5px] text-ink-muted">{label}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !list.data?.items.length ? (
+        <Card>
           <EmptyState
+            icon={Megaphone}
             title="No announcements"
             description="Create one to show it on the website."
           />
-        ) : (
-          <Table head={['Title', 'Status', 'Visible from', 'Until', 'Created']}>
-            {list.data.items.map((a) => (
-              <tr key={a.id}>
-                <td className="px-4 py-3 font-medium text-ink">{a.title}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={STATUS_TONE[a.status]}>{a.status.toLowerCase()}</Badge>{' '}
-                  {a.isLive && <Badge tone="gold">On website</Badge>}
-                </td>
-                <td className="px-4 py-3 text-ink-muted">{formatDateTime(a.publishAt)}</td>
-                <td className="px-4 py-3 text-ink-muted">
-                  {a.expiresAt ? formatDateTime(a.expiresAt) : 'No expiry'}
-                </td>
-                <td className="px-4 py-3 text-ink-muted">
-                  {formatDateTime(a.createdAt)} · {a.createdBy.fullName}
-                </td>
-                <RowActions
-                  onEdit={() => setEditing(a)}
-                  onDelete={async () => {
-                    if (
-                      await confirm({
-                        title: `Delete "${a.title}"?`,
-                        confirmLabel: 'Delete',
-                        tone: 'danger',
-                      })
-                    )
-                      void remove.mutate(a.id);
-                  }}
-                />
-              </tr>
-            ))}
-          </Table>
-        )}
-        {list.data && list.data.total > 0 && (
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Announcements">
+          {list.data.items.map((a) => (
+            <AnnouncementCard
+              key={a.id}
+              item={a}
+              onEdit={() => setEditing(a)}
+              onDelete={async () => {
+                if (
+                  await confirm({
+                    title: `Delete "${a.title}"?`,
+                    confirmLabel: 'Delete',
+                    tone: 'danger',
+                  })
+                )
+                  void remove.mutate(a.id);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.total > 0 && (
+        <Card className="mt-3 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
@@ -210,8 +256,8 @@ export function AnnouncementsAdminPage() {
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </Card>
+      )}
       {editing && (
         <AnnouncementEditor
           item={editing === 'new' ? null : editing}
