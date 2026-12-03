@@ -75,10 +75,15 @@ export const homeContentSchema = z.object({
         highlight: optionalText(60),
         text: optionalText(300),
         imageId,
+        /** Hidden from the website when false (kept so it can be switched back on). */
+        enabled: z.boolean().default(true),
       }),
     )
     .min(1, 'Add at least one slide')
-    .max(5),
+    .max(5)
+    .refine((slides) => !slides.length || slides.some((s) => s.enabled), {
+      message: 'Keep at least one slide enabled',
+    }),
   highlights: z.array(z.object({ title: text(40, 'Title'), icon })).max(6),
   about: z.object({
     heading: text(80, 'Heading'),

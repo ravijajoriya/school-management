@@ -20,6 +20,7 @@ import {
   GraduationCap,
   House,
   ImageIcon,
+  Info,
   Landmark,
   Plus,
   Search,
@@ -27,7 +28,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Link, useBlocker, useParams } from 'react-router';
 import { SiteIconView } from '@/components/common/icons';
 import {
@@ -46,7 +47,7 @@ import { mediaUrl } from '@/lib/public-api';
 import { usePublishPage, useSavePage, useWebsitePage, useWebsitePages } from '../cms-api';
 import { MediaPicker } from '../cms/MediaPicker';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
-import { PageSection, PublishStatus } from './EditorParts';
+import { ListItemCard, PageSection, PageTabs, PublishStatus } from './EditorParts';
 import { PAGE_DESCRIPTIONS, PAGE_FIELDS, PAGE_PUBLIC_PATHS, type FieldDef } from './page-fields';
 
 type Json = Record<string, unknown>;
@@ -215,13 +216,31 @@ function EditorForm({
     setDirty(true);
   };
 
+  // Pages with tabs show one part at a time; errors elsewhere switch to (and mark) their tab.
+  const fields = PAGE_FIELDS[pageKey];
+  const tabs = fields.flatMap((f) => (f.kind === 'tab' ? [f] : []));
+  const [tab, setTab] = useState(tabs[0]?.key ?? '');
+  const activeTab = tabs.find((t) => t.key === tab);
+  const tabOf = (errorPath: string) =>
+    tabs.find((t) => t.fields.some((f) => errorPath === f.key || errorPath.startsWith(`${f.key}.`)))
+      ?.key;
+  const errorTabs = new Set(Object.keys(errors).flatMap((k) => tabOf(k) ?? []));
+  const showErrors = (next: Record<string, string>) => {
+    setErrors(next);
+    const keys = Object.keys(next);
+    if (!keys.some((k) => tabOf(k) === tab)) {
+      const first = keys.map(tabOf).find(Boolean);
+      if (first) setTab(first);
+    }
+  };
+
   const validate = (): boolean => {
     const result = PAGE_CONTENT_SCHEMAS[pageKey].safeParse(value);
     if (result.success) {
       setErrors({});
       return true;
     }
-    setErrors(Object.fromEntries(result.error.issues.map((i) => [i.path.join('.'), i.message])));
+    showErrors(Object.fromEntries(result.error.issues.map((i) => [i.path.join('.'), i.message])));
     setMessage({ tone: 'error', text: 'Please fix the highlighted fields.' });
     return false;
   };
@@ -235,7 +254,7 @@ function EditorForm({
       return true;
     } catch (error) {
       const msgs = errorMessages(error);
-      setErrors(
+      showErrors(
         Object.fromEntries(
           msgs
             .map((m) => /^content\.([\w.]+): (.+)$/.exec(m))
@@ -310,15 +329,35 @@ function EditorForm({
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
-      <Card className="space-y-5 p-3 sm:space-y-6 sm:p-5">
-        <Fields
-          fields={PAGE_FIELDS[pageKey]}
-          value={value}
-          path={[]}
-          errors={errors}
-          onChange={update}
-        />
-      </Card>
+      {activeTab ? (
+        <>
+          <PageTabs tabs={tabs} active={tab} onChange={setTab} withErrors={errorTabs} />
+          <div
+            id={`tabpanel-${activeTab.key}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${activeTab.key}`}
+          >
+            <Card className="space-y-4 p-3 sm:space-y-5 sm:p-5">
+              {activeTab.heading && (
+                <h2 className="text-[18px] font-bold text-brand-navy sm:text-xl">
+                  {activeTab.heading}
+                </h2>
+              )}
+              <Fields
+                fields={activeTab.fields}
+                value={value}
+                path={[]}
+                errors={errors}
+                onChange={update}
+              />
+            </Card>
+          </div>
+        </>
+      ) : (
+        <Card className="space-y-5 p-3 sm:space-y-6 sm:p-5">
+          <Fields fields={fields} value={value} path={[]} errors={errors} onChange={update} />
+        </Card>
+      )}
       <div className="sticky -bottom-8 z-20 -mx-4 -mb-8 mt-4 grid sm:-bottom-6 sm:-mb-6 grid-cols-2 gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:flex sm:justify-end sm:px-6">
         <Button
           variant="secondary"
@@ -517,7 +556,8 @@ function FieldView({
         </Field>
       );
     case 'section':
-      return null; // Rendered by Fields.
+    case 'tab':
+      return null; // Rendered by Fields / the editor.
     case 'group':
       if (def.bare)
         return (
@@ -545,6 +585,7 @@ function FieldView({
       const items = (value as string[]) ?? [];
       return (
         <ListShell
+          compact
           label={def.label}
           error={error}
           canAdd={items.length < def.max}
@@ -576,49 +617,16 @@ function FieldView({
         </ListShell>
       );
     }
-    case 'list': {
-      const items = (value as Json[]) ?? [];
+    case 'list':
       return (
-        <ListShell
-          label={def.label}
-          error={error}
-          canAdd={items.length < def.max}
-          addLabel={`Add ${def.itemLabel.toLowerCase()}`}
-          onAdd={() => onChange(path, [...items, def.newItem()])}
-        >
-          {items.map((item, i) => (
-            <div key={i} className="rounded-lg border border-gray-200 bg-surface/50 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm font-semibold text-ink">
-                  {def.itemLabel} {i + 1}
-                </span>
-                <ItemButtons
-                  index={i}
-                  count={items.length}
-                  onMove={(to) => onChange(path, move(items, i, to))}
-                  onRemove={() =>
-                    onChange(
-                      path,
-                      items.filter((_, j) => j !== i),
-                    )
-                  }
-                  label={def.itemLabel}
-                />
-              </div>
-              <div className="space-y-4">
-                <Fields
-                  fields={def.fields}
-                  value={item}
-                  path={[...path, i]}
-                  errors={errors}
-                  onChange={onChange}
-                />
-              </div>
-            </div>
-          ))}
-        </ListShell>
+        <ListField
+          def={def}
+          items={(value as Json[]) ?? []}
+          path={path}
+          errors={errors}
+          onChange={onChange}
+        />
       );
-    }
   }
 }
 
@@ -631,30 +639,179 @@ function move<T>(items: T[], from: number, to: number): T[] {
 
 function ListShell({
   label,
+  count,
   error,
   canAdd,
   addLabel,
   onAdd,
+  compact,
   children,
 }: {
   label: string;
+  /** Shown after the title, e.g. "Hero slides (2)". */
+  count?: number;
   error?: string;
   canAdd: boolean;
   addLabel: string;
   onAdd: () => void;
+  /** A small list inside a form (e.g. bullet points): plain title, add button underneath. */
+  compact?: boolean;
   children: ReactNode;
 }) {
+  const titleId = useId();
+  const add = (
+    <Button
+      size="sm"
+      variant={compact ? 'secondary' : 'primary'}
+      onClick={onAdd}
+      className="shrink-0"
+    >
+      <Plus className="h-4 w-4" aria-hidden="true" /> {addLabel}
+    </Button>
+  );
   return (
-    <fieldset className="space-y-3">
-      <legend className="text-sm font-semibold text-brand-navy">{label}</legend>
+    <div role="group" aria-labelledby={titleId} className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3
+          id={titleId}
+          className={
+            compact
+              ? 'text-sm font-semibold text-brand-navy'
+              : 'text-[18px] font-bold text-brand-navy sm:text-xl'
+          }
+        >
+          {label}
+          {count !== undefined && ` (${count})`}
+        </h3>
+        {!compact && canAdd && add}
+      </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
       {children}
-      {canAdd && (
-        <Button size="sm" variant="secondary" onClick={onAdd}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> {addLabel}
-        </Button>
-      )}
-    </fieldset>
+      {compact && canAdd && add}
+    </div>
+  );
+}
+
+/** Repeatable items as collapsible cards (first open), reordered by dragging the handle. */
+function ListField({
+  def,
+  items,
+  path,
+  errors,
+  onChange,
+}: {
+  def: Extract<FieldDef, { kind: 'list' }>;
+  items: Json[];
+  path: (string | number)[];
+  errors: Record<string, string>;
+  onChange: FieldsProps['onChange'];
+}) {
+  const id = path.join('.');
+  const [open, setOpen] = useState<boolean[]>(() => items.map((_, i) => i === 0));
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const hasError = (i: number) => Object.keys(errors).some((k) => k.startsWith(`${id}.${i}.`));
+
+  const reorder = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= items.length) return;
+    onChange(path, move(items, from, to));
+    setOpen((o) => move(o, from, to));
+  };
+  const remove = (i: number) => {
+    onChange(
+      path,
+      items.filter((_, j) => j !== i),
+    );
+    setOpen((o) => o.filter((_, j) => j !== i));
+  };
+  /** Where the dragged item would land: the number of other items above the pointer. */
+  const targetAt = (from: number, y: number) =>
+    [...(listRef.current?.querySelectorAll(':scope > [data-item]') ?? [])].filter((el, j) => {
+      if (j === from) return false;
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2 < y;
+    }).length;
+
+  const handleProps = (i: number): HTMLAttributes<HTMLButtonElement> => ({
+    onPointerDown: (e) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ from: i, to: i });
+    },
+    onPointerMove: (e) => {
+      if (drag?.from === i) setDrag({ from: i, to: targetAt(i, e.clientY) });
+    },
+    onPointerUp: () => {
+      if (drag) reorder(drag.from, drag.to);
+      setDrag(null);
+    },
+    onPointerCancel: () => setDrag(null),
+    onKeyDown: (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      reorder(i, e.key === 'ArrowUp' ? i - 1 : i + 1);
+    },
+  });
+
+  return (
+    <ListShell
+      label={def.label}
+      count={items.length}
+      error={errors[id]}
+      canAdd={items.length < def.max}
+      addLabel={`Add ${def.itemLabel.toLowerCase()}`}
+      onAdd={() => {
+        onChange(path, [...items, def.newItem()]);
+        setOpen((o) => [...o, true]);
+      }}
+    >
+      <div ref={listRef} className="space-y-3">
+        {items.map((item, i) => {
+          const title = `${def.itemLabel} ${i + 1}`;
+          const dropBefore =
+            drag && drag.to !== drag.from && i === drag.to + (drag.to > drag.from ? 1 : 0);
+          return (
+            <Fragment key={i}>
+              {dropBefore && <div className="h-1 rounded-full bg-brand-gold" aria-hidden="true" />}
+              <ListItemCard
+                id={`${id}-${i}`}
+                title={title}
+                open={open[i] || hasError(i)}
+                onToggle={() => setOpen((o) => o.map((v, j) => (j === i ? !v : v)))}
+                enabled={def.toggleKey ? item[def.toggleKey] !== false : undefined}
+                onEnabledChange={
+                  def.toggleKey ? (v) => onChange([...path, i, def.toggleKey!], v) : undefined
+                }
+                handleProps={handleProps(i)}
+                dragging={drag?.from === i}
+              >
+                <Fields
+                  fields={def.fields}
+                  value={item}
+                  path={[...path, i]}
+                  errors={errors}
+                  onChange={onChange}
+                />
+                <div className="flex justify-end border-t border-gray-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => remove(i)}
+                    aria-label={`Remove ${title}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove{' '}
+                    {def.itemLabel.toLowerCase()}
+                  </button>
+                </div>
+              </ListItemCard>
+            </Fragment>
+          );
+        })}
+        {drag && drag.to !== drag.from && drag.to === items.length - 1 && drag.to > drag.from && (
+          <div className="h-1 rounded-full bg-brand-gold" aria-hidden="true" />
+        )}
+      </div>
+    </ListShell>
   );
 }
 
@@ -718,28 +875,39 @@ function ImageField({
   onChange: (v: string | null) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const btn =
+    'inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-[13.5px] font-medium text-ink shadow-sm hover:border-brand-navy/40 hover:text-brand-navy sm:px-3 sm:text-sm';
   return (
-    <Field label={label} error={error} hint={hint}>
-      <div className="flex items-center gap-4">
+    <Field label={label} error={error}>
+      <div className="flex items-start gap-2.5 sm:gap-4">
         {value ? (
           <img
             src={mediaUrl(value)}
             alt=""
-            className="h-20 w-28 rounded-md border border-gray-200 object-cover"
+            className="aspect-[3/2] w-24 shrink-0 rounded-lg border border-gray-200 object-cover sm:w-36"
           />
         ) : (
-          <div className="flex h-20 w-28 items-center justify-center rounded-md border border-dashed border-gray-300 text-gray-400">
-            <ImageIcon className="h-6 w-6" aria-hidden="true" />
+          <div className="flex aspect-[3/2] w-24 shrink-0 items-center justify-center rounded-lg border border-dashed border-gray-300 bg-surface text-gray-400 sm:w-36">
+            <ImageIcon className="h-7 w-7" aria-hidden="true" />
           </div>
         )}
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setPicking(true)}>
-            {value ? 'Change' : 'Choose image'}
-          </Button>
-          {value && (
-            <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
-              Remove
-            </Button>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            <button type="button" className={btn} onClick={() => setPicking(true)}>
+              <ImageIcon className="hidden h-4 w-4 min-[400px]:block" aria-hidden="true" />
+              {value ? 'Change' : 'Choose image'}
+            </button>
+            {value && (
+              <button type="button" className={btn} onClick={() => onChange(null)}>
+                <Trash2 className="hidden h-4 w-4 min-[400px]:block" aria-hidden="true" /> Remove
+              </button>
+            )}
+          </div>
+          {hint && (
+            <p className="flex items-start gap-1.5 text-[12.5px] text-ink-muted">
+              <Info className="mt-px h-4 w-4 shrink-0" aria-hidden="true" />
+              {hint}
+            </p>
           )}
         </div>
       </div>

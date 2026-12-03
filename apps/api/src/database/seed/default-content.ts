@@ -39,6 +39,7 @@ export const DEFAULT_PAGES: { [K in PageKey]: { title: string; content: PageCont
           highlight: 'Bright Futures',
           text: 'A leading RBSE affiliated school providing quality education from Nursery to 12th with a focus on academics, values and overall development.',
           imageId: null,
+          enabled: true,
         },
       ],
       highlights: [
