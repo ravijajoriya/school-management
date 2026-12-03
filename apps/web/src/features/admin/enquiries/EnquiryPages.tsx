@@ -12,7 +12,7 @@ import {
   type EnquiryDetail,
   type EnquiryStatus,
 } from '@school/shared';
-import { ArrowLeft, Mail, Phone } from 'lucide-react';
+import { ArrowLeft, Filter, GraduationCap, Mail, Phone, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -30,11 +30,14 @@ import {
   Pagination,
   Select,
 } from '@/components/ui';
+import { ChecklistIllustration, HeroCard } from '@/components/common/HeroCard';
+import { IconSelect, SearchBox } from '@/components/common/ListParts';
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
 import { formatDate, formatDateTime, fromLocalInput } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useMediaQuery } from '@/lib/use-media-query';
 import {
   useAddFollowUp,
   useClasses,
@@ -43,33 +46,28 @@ import {
   useEnquiry,
   useEnquiryAssignees,
   useEnquiries,
+  useEnquirySummary,
   useUpdateContactMessage,
   useUpdateEnquiry,
 } from '../cms-api';
 import { ConvertEnquiryModal } from '../students/ConvertEnquiryModal';
+import { EnquiryCard, EnquiryCounts } from './EnquiryParts';
 import { usePagination } from '@/lib/use-pagination';
 
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
-
-const ENQUIRY_TONE: Record<EnquiryStatus, 'gold' | 'navy' | 'amber' | 'green' | 'gray' | 'red'> = {
-  NEW: 'gold',
-  CONTACTED: 'navy',
-  VISIT_SCHEDULED: 'amber',
-  ADMISSION_CONFIRMED: 'green',
-  NOT_INTERESTED: 'gray',
-  CLOSED: 'gray',
-};
 
 // --- Queue ------------------------------------------------------------------------------------
 
 export function EnquiriesPage() {
   const navigate = useNavigate();
   const classes = useClasses();
+  const summary = useEnquirySummary();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<EnquiryStatus | ''>('');
   const [classSoughtId, setClassSoughtId] = useState('');
   const [assignedTo, setAssignedTo] = useState('');
+  const [showFilters, setShowFilters] = useState(true);
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const [adding, setAdding] = useState(false);
   const debounced = useDebouncedValue(search);
@@ -87,56 +85,84 @@ export function EnquiriesPage() {
       fn(v);
       setPage(1);
     };
+  const filtering = !!(status || classSoughtId || assignedTo);
+  // Phones fit the three filters side by side only with short "no filter" labels.
+  const wide = useMediaQuery('(min-width: 640px)');
 
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-5xl">
+      <HeroCard
+        icon={GraduationCap}
         title="Admission Enquiries"
         description="Enquiries from the website form and those recorded by staff."
-        actions={
-          <PermissionGate permissions={[PERMISSIONS.ENQUIRIES_MANAGE]}>
-            <Button onClick={() => setAdding(true)}>Record walk-in / phone enquiry</Button>
-          </PermissionGate>
-        }
+        illustration={<ChecklistIllustration />}
       />
-      <Card>
-        <div className="filter-bar flex flex-wrap gap-3 border-b border-gray-200 p-4">
-          <Input
-            type="search"
-            placeholder="Search name, phone, reference"
-            className="max-w-xs"
+      {summary.data && (
+        <EnquiryCounts summary={summary.data} active={status} onPick={resetPage(setStatus)} />
+      )}
+      <PermissionGate permissions={[PERMISSIONS.ENQUIRIES_MANAGE]}>
+        <div className="mb-3 flex justify-center sm:mb-4 sm:justify-end">
+          <Button onClick={() => setAdding(true)} className="w-full px-5 sm:w-auto">
+            <Plus className="h-[18px] w-[18px]" aria-hidden="true" /> Record walk-in / phone enquiry
+          </Button>
+        </div>
+      </PermissionGate>
+
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4">
+        <div className="flex gap-2 sm:gap-3">
+          <SearchBox
+            className="min-w-0 flex-1"
+            placeholder={wide ? 'Search name, phone, reference' : 'Name, phone, reference'}
             value={search}
             onChange={(e) => resetPage(setSearch)(e.target.value)}
             aria-label="Search enquiries"
           />
-          <Select
-            className="max-w-[190px]"
+          <button
+            type="button"
+            onClick={() => setShowFilters((o) => !o)}
+            aria-expanded={showFilters}
+            aria-controls="enquiry-filters"
+            aria-label="Filters"
+            className={`relative flex h-[42px] w-11 shrink-0 items-center justify-center rounded-lg border bg-white text-ink transition-colors hover:border-brand-navy/40 hover:text-brand-navy sm:h-[38px] ${showFilters ? 'border-brand-navy/40' : 'border-gray-300'}`}
+          >
+            <Filter className="h-5 w-5" aria-hidden="true" />
+            {filtering && !showFilters && (
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-gold">
+                <span className="sr-only">(filters on)</span>
+              </span>
+            )}
+          </button>
+        </div>
+        <div
+          id="enquiry-filters"
+          hidden={!showFilters}
+          className="mt-2.5 grid grid-cols-3 gap-2 sm:mt-3 sm:grid-cols-3 sm:gap-3"
+        >
+          <IconSelect
             value={status}
             onChange={(e) => resetPage(setStatus)(e.target.value as EnquiryStatus | '')}
             aria-label="Filter by status"
           >
-            <option value="">All statuses</option>
+            <option value="">{wide ? 'All statuses' : 'Status'}</option>
             {ENQUIRY_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {ENQUIRY_STATUS_LABELS[s]}
               </option>
             ))}
-          </Select>
-          <Select
-            className="max-w-[160px]"
+          </IconSelect>
+          <IconSelect
             value={classSoughtId}
             onChange={(e) => resetPage(setClassSoughtId)(e.target.value)}
             aria-label="Filter by class"
           >
-            <option value="">All classes</option>
+            <option value="">{wide ? 'All classes' : 'Class'}</option>
             {classes.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </Select>
-          <Select
-            className="max-w-[170px]"
+          </IconSelect>
+          <IconSelect
             value={assignedTo}
             onChange={(e) => resetPage(setAssignedTo)(e.target.value)}
             aria-label="Filter by assignee"
@@ -144,76 +170,29 @@ export function EnquiriesPage() {
             <option value="">Anyone</option>
             <option value="me">Assigned to me</option>
             <option value="unassigned">Unassigned</option>
-          </Select>
+          </IconSelect>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : list.isError ? (
-          <div className="p-4">
-            <Alert>{errorMessages(list.error)[0]}</Alert>
-          </div>
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No enquiries found" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Reference</th>
-                  <th className="px-4 py-3 font-medium">Child / Parent</th>
-                  <th className="px-4 py-3 font-medium">Class</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Assigned</th>
-                  <th className="px-4 py-3 font-medium">Next follow-up</th>
-                  <th className="px-4 py-3 font-medium">Received</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {list.data.items.map((e) => {
-                  const overdue = e.nextFollowUpAt && new Date(e.nextFollowUpAt) <= new Date();
-                  return (
-                    <tr
-                      key={e.id}
-                      className="cursor-pointer hover:bg-surface/60"
-                      onClick={() => navigate(`/admin/enquiries/${e.id}`)}
-                    >
-                      <td className="px-4 py-3 font-mono text-xs">
-                        <Link
-                          to={`/admin/enquiries/${e.id}`}
-                          className="text-brand-navy hover:underline"
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          {e.referenceNumber}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-ink">{e.studentName}</div>
-                        <div className="text-xs text-ink-muted">
-                          {e.guardianName} · {e.phone}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{e.classSought.name}</td>
-                      <td className="px-4 py-3">
-                        <Badge tone={ENQUIRY_TONE[e.status]}>
-                          {ENQUIRY_STATUS_LABELS[e.status]}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{e.assignedTo?.fullName ?? '—'}</td>
-                      <td
-                        className={`px-4 py-3 ${overdue ? 'font-medium text-red-700' : 'text-ink-muted'}`}
-                      >
-                        {e.nextFollowUpAt ? formatDateTime(e.nextFollowUpAt) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{formatDate(e.submittedAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {list.data && list.data.total > 0 && (
+      </Card>
+
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <Card>
+          <EmptyState icon={GraduationCap} title="No enquiries found" />
+        </Card>
+      ) : (
+        <ul className="space-y-2.5" aria-label="Enquiries">
+          {list.data.items.map((e) => (
+            <EnquiryCard key={e.id} item={e} />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.total > 0 && (
+        <Card className="mt-3 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
@@ -221,8 +200,8 @@ export function EnquiriesPage() {
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </Card>
+      )}
       {adding && (
         <NewEnquiryModal
           onClose={() => setAdding(false)}
