@@ -1,29 +1,36 @@
 import { PERMISSIONS, USER_STATUSES, type UserListItem, type UserStatus } from '@school/shared';
+import { KeyRound, Mail, Pencil, Phone, UserRoundCheck, UserRoundX, Users } from 'lucide-react';
 import { useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Input,
-  PageHeader,
-  PageSpinner,
-  Pagination,
-  Select,
-} from '@/components/ui';
+import { Alert, Button, EmptyState, PageSpinner, Pagination } from '@/components/ui';
+import { IconSelect, RowMenu, SearchBox, type RowMenuItem } from '@/components/common/ListParts';
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages } from '@/lib/api-client';
-import { USER_STATUS_LABEL, USER_STATUS_TONE, formatDateTime } from '@/lib/format';
+import { useConfirm } from '@/lib/dialogs';
+import { USER_STATUS_LABEL, formatDateTime } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { useRoles, useUsers } from '../api';
+import { usePagination } from '@/lib/use-pagination';
+import { useResetPassword, useRoles, useUpdateUser, useUsers } from '../api';
 import { TemporaryPasswordModal } from '../components/TemporaryPasswordModal';
 import { UserFormModal, type UserFormResult } from '../components/UserFormModal';
-import { usePagination } from '@/lib/use-pagination';
+import {
+  AddUserButton,
+  PasswordPendingBadge,
+  RoleChips,
+  UserCard,
+  UserStatusBadge,
+  UsersHero,
+  UsersSurface,
+} from '../components/UserParts';
+
+const FIELD =
+  '[&_:is(input,select)]:!h-11 [&_:is(input,select)]:!rounded-xl [&_:is(input,select)]:!border-[#E4E7F2] [&_:is(input,select)]:!text-[#142447] [&_:is(input,select)]:focus:!border-[#9254E8] [&_:is(input,select)]:focus:!ring-[#9254E8]/30';
+const NEXT =
+  'bg-gradient-to-r from-[#7138D4] to-[#9254E8] !shadow-[#7138D4]/25 hover:from-[#6330BF] hover:to-[#8445DC] focus-visible:!ring-[#9254E8] disabled:!from-[#A68AE0] disabled:!to-[#B79BEA]';
 
 export function UsersPage() {
-  const { can } = useAuth();
+  const { can, user: me } = useAuth();
+  const confirm = useConfirm();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<UserStatus | ''>('');
   const [roleId, setRoleId] = useState('');
@@ -38,10 +45,12 @@ export function UsersPage() {
     pageSize,
   });
   const roles = useRoles(can(PERMISSIONS.ROLES_READ));
+  const updateUser = useUpdateUser();
+  const resetPassword = useResetPassword();
 
   const [editing, setEditing] = useState<UserListItem | null>(null);
   const [creating, setCreating] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [tempPassword, setTempPassword] = useState<{ name: string; password: string } | null>(null);
 
   const handleDone = (result: UserFormResult) => {
@@ -50,48 +59,108 @@ export function UsersPage() {
     if (result.temporaryPassword) {
       setTempPassword({ name: result.userName, password: result.temporaryPassword });
     } else {
-      setNotice(`Saved changes for ${result.userName}.`);
+      setNotice({ tone: 'success', text: `Saved changes for ${result.userName}.` });
     }
   };
 
+  /** Same rules as the edit dialog: needs users.update, and never on your own account. */
+  const actionsFor = (u: UserListItem): RowMenuItem[] => {
+    const items: RowMenuItem[] = [];
+    const canUpdate = can(PERMISSIONS.USERS_UPDATE);
+    const isSelf = me?.id === u.id;
+    if (canUpdate)
+      items.push({
+        label: 'Edit user',
+        icon: Pencil,
+        onSelect: () => {
+          setNotice(null);
+          setEditing(u);
+        },
+      });
+    if (canUpdate && !isSelf) {
+      items.push({
+        label: 'Reset password',
+        icon: KeyRound,
+        onSelect: async () => {
+          if (
+            !(await confirm({
+              title: `Reset the password for ${u.fullName}?`,
+              message: `They will be signed out everywhere.`,
+              confirmLabel: 'Reset password',
+              tone: 'danger',
+            }))
+          )
+            return;
+          setNotice(null);
+          try {
+            const res = await resetPassword.mutateAsync(u.id);
+            setTempPassword({ name: u.fullName, password: res.temporaryPassword });
+          } catch (e) {
+            setNotice({ tone: 'error', text: errorMessages(e)[0] });
+          }
+        },
+      });
+      const activate = u.status !== 'ACTIVE';
+      const verb = u.status === 'LOCKED' ? 'Unlock' : activate ? 'Activate' : 'Deactivate';
+      items.push({
+        label: verb,
+        icon: activate ? UserRoundCheck : UserRoundX,
+        danger: !activate,
+        onSelect: async () => {
+          if (
+            !(await confirm({
+              title: `${verb} ${u.fullName}?`,
+              message: activate
+                ? 'They will be able to sign in again.'
+                : 'They will be signed out and cannot sign in until reactivated.',
+              confirmLabel: verb,
+              tone: activate ? undefined : 'danger',
+            }))
+          )
+            return;
+          setNotice(null);
+          try {
+            await updateUser.mutateAsync({ id: u.id, status: activate ? 'ACTIVE' : 'INACTIVE' });
+            setNotice({
+              tone: 'success',
+              text: `${u.fullName} is now ${activate ? 'active' : 'inactive'}.`,
+            });
+          } catch (e) {
+            setNotice({ tone: 'error', text: errorMessages(e)[0] });
+          }
+        },
+      });
+    }
+    if (u.email) items.push({ label: 'Send email', icon: Mail, href: `mailto:${u.email}` });
+    if (u.phone) items.push({ label: 'Call', icon: Phone, href: `tel:${u.phone}` });
+    return items;
+  };
+
+  const resetPage =
+    <T,>(fn: (v: T) => void) =>
+    (v: T) => {
+      fn(v);
+      setPage(1);
+    };
+
   return (
-    <div>
-      <PageHeader
-        title="Users"
-        description="Staff accounts that can sign in to the Admin and Teacher portals."
-        actions={
-          <PermissionGate permissions={[PERMISSIONS.USERS_CREATE]}>
-            <Button onClick={() => setCreating(true)}>Add user</Button>
-          </PermissionGate>
-        }
-      />
+    <div className="max-w-6xl">
+      <UsersHero />
+      <PermissionGate permissions={[PERMISSIONS.USERS_CREATE]}>
+        <AddUserButton onClick={() => setCreating(true)} />
+      </PermissionGate>
 
-      {notice && (
-        <div className="mb-4">
-          <Alert tone="success">{notice}</Alert>
-        </div>
-      )}
-
-      <Card>
-        <div className="filter-bar flex flex-wrap gap-3 border-b border-gray-200 p-4">
-          <Input
-            type="search"
-            placeholder="Search name, email or phone"
-            className="max-w-xs"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Search users"
-          />
-          <Select
-            className="max-w-[160px]"
+      <UsersSurface className={`mb-3 space-y-2.5 p-3 sm:mb-4 sm:p-4 ${FIELD}`}>
+        <SearchBox
+          placeholder="Search name, email or phone"
+          value={search}
+          onChange={(e) => resetPage(setSearch)(e.target.value)}
+          aria-label="Search users"
+        />
+        <div className={`grid gap-2.5 ${roles.data ? 'min-[360px]:grid-cols-2' : ''} sm:max-w-lg`}>
+          <IconSelect
             value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as UserStatus | '');
-              setPage(1);
-            }}
+            onChange={(e) => resetPage(setStatus)(e.target.value as UserStatus | '')}
             aria-label="Filter by status"
           >
             <option value="">All statuses</option>
@@ -100,15 +169,11 @@ export function UsersPage() {
                 {USER_STATUS_LABEL[s]}
               </option>
             ))}
-          </Select>
+          </IconSelect>
           {roles.data && (
-            <Select
-              className="max-w-[200px]"
+            <IconSelect
               value={roleId}
-              onChange={(e) => {
-                setRoleId(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => resetPage(setRoleId)(e.target.value)}
               aria-label="Filter by role"
             >
               <option value="">All roles</option>
@@ -117,86 +182,118 @@ export function UsersPage() {
                   {r.name}
                 </option>
               ))}
-            </Select>
+            </IconSelect>
           )}
         </div>
+      </UsersSurface>
 
-        {users.isLoading ? (
-          <PageSpinner />
-        ) : users.isError ? (
-          <div className="p-4">
-            <Alert>{errorMessages(users.error)[0]}</Alert>
-          </div>
-        ) : users.data && users.data.items.length === 0 ? (
-          <EmptyState title="No users found" description="Try a different search or filter." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Contact</th>
-                  <th className="px-4 py-3 font-medium">Roles</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Last sign-in</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {users.data?.items.map((u) => (
-                  <tr key={u.id} className="hover:bg-surface/60">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-ink">{u.fullName}</div>
-                      {u.mustChangePassword && <Badge tone="amber">Password change pending</Badge>}
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      {u.email && <div>{u.email}</div>}
-                      {u.phone && <div>{u.phone}</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {u.roles.map((r) => (
-                          <Badge key={r.id} tone={r.code === 'ADMIN' ? 'navy' : 'gold'}>
-                            {r.name}
-                          </Badge>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={USER_STATUS_TONE[u.status]}>{USER_STATUS_LABEL[u.status]}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">{formatDateTime(u.lastLoginAt)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <PermissionGate permissions={[PERMISSIONS.USERS_UPDATE]}>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setNotice(null);
-                            setEditing(u);
-                          }}
-                        >
-                          Edit
-                        </Button>
-                      </PermissionGate>
-                    </td>
+      {notice && (
+        <div className="mb-3 sm:mb-4" role={notice.tone === 'success' ? 'status' : undefined}>
+          <Alert tone={notice.tone === 'success' ? 'success' : undefined}>{notice.text}</Alert>
+        </div>
+      )}
+
+      {users.isLoading ? (
+        <PageSpinner />
+      ) : users.isError ? (
+        <Alert>{errorMessages(users.error)[0]}</Alert>
+      ) : !users.data?.items.length ? (
+        <UsersSurface>
+          <EmptyState
+            icon={Users}
+            title="No users found"
+            description="Try a different search or filter."
+          />
+        </UsersSurface>
+      ) : (
+        <>
+          <ul className="space-y-3.5 md:hidden" aria-label="Users">
+            {users.data.items.map((u) => (
+              <UserCard key={u.id} user={u} actions={actionsFor(u)} />
+            ))}
+          </ul>
+          <UsersSurface className="hidden p-2 md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-separate border-spacing-0 text-sm text-[#142447]">
+                <thead className="bg-[#F1E8FF]/70 text-left">
+                  <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-semibold [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl">
+                    <th>Name</th>
+                    <th>Contact</th>
+                    <th>Roles</th>
+                    <th>Status</th>
+                    <th>Last sign-in</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {users.data && users.data.total > 0 && (
+                </thead>
+                <tbody className="[&>tr:not(:last-child)>td]:border-b [&>tr:not(:last-child)>td]:border-[#EEF0F7]">
+                  {users.data.items.map((u) => {
+                    const more = actionsFor(u).filter((a) => a.label !== 'Edit user');
+                    return (
+                      <tr key={u.id} className="[&>td]:px-4 [&>td]:py-3 [&>td]:align-top">
+                        <td>
+                          <div className="font-semibold">{u.fullName}</div>
+                          {u.mustChangePassword && (
+                            <div className="mt-1">
+                              <PasswordPendingBadge />
+                            </div>
+                          )}
+                        </td>
+                        <td className="text-[#53617A]">
+                          {u.email && <div>{u.email}</div>}
+                          {u.phone && <div>{u.phone}</div>}
+                        </td>
+                        <td>
+                          <RoleChips roles={u.roles} />
+                        </td>
+                        <td>
+                          <UserStatusBadge status={u.status} />
+                        </td>
+                        <td className="text-[#53617A]">{formatDateTime(u.lastLoginAt)}</td>
+                        <td className="whitespace-nowrap text-right">
+                          <span className="inline-flex items-center gap-1">
+                            <PermissionGate permissions={[PERMISSIONS.USERS_UPDATE]}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="!text-[#7138D4] hover:!bg-[#F1E8FF]"
+                                onClick={() => {
+                                  setNotice(null);
+                                  setEditing(u);
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                              </Button>
+                            </PermissionGate>
+                            {more.length > 0 && (
+                              <RowMenu horizontal label="More actions" items={more} />
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </UsersSurface>
+        </>
+      )}
+      {users.data && users.data.total > 0 && (
+        <UsersSurface className="mt-3.5 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={users.data.page}
             totalPages={users.data.totalPages}
             total={users.data.total}
             onChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
+            nextClassName={NEXT}
           />
-        )}
-      </Card>
+        </UsersSurface>
+      )}
 
       {creating && <UserFormModal open onClose={() => setCreating(false)} onDone={handleDone} />}
       {editing && (
