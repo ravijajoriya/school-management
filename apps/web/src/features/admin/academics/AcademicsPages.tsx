@@ -7,6 +7,7 @@ import {
   type SectionItem,
   type SubjectItem,
   type SubjectType,
+  type TeacherAssignmentItem,
 } from '@school/shared';
 import {
   BookOpen,
@@ -17,8 +18,8 @@ import {
   Layers,
   Pencil,
   Plus,
+  Presentation,
   Search,
-  Trash2,
   Users,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -31,7 +32,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Select,
 } from '@/components/ui';
@@ -61,6 +61,7 @@ import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 import { ClassCard } from './ClassParts';
 import { SubjectRow } from './SubjectParts';
+import { ClassAssignmentsCard } from './AssignmentParts';
 
 const YEAR_LOOK = {
   ACTIVE: {
@@ -966,92 +967,151 @@ export function TeacherAssignmentsPage() {
   const list = useTeacherAssignments(yearId);
   const del = useDeleteAssignment();
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<TeacherAssignmentItem | null>(null);
+  const [q, setQ] = useState('');
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const manage = can(PERMISSIONS.ACADEMICS_MANAGE) && year?.status !== 'CLOSED';
+  const needle = q.trim().toLowerCase();
+  const shown = (list.data ?? []).filter(
+    (a) =>
+      !needle ||
+      `${a.section.className} ${a.section.className}-${a.section.name} ${a.section.className} ${a.section.name} ${a.subject.name} ${a.employee.fullName} ${a.employee.employeeCode}`
+        .toLowerCase()
+        .includes(needle),
+  );
+  // Group by class, in the order the classes come (by level).
+  const byClass = new Map<string, { name: string; items: TeacherAssignmentItem[] }>();
+  for (const a of shown) {
+    const g = byClass.get(a.section.classId) ?? { name: a.section.className, items: [] };
+    g.items.push(a);
+    byClass.set(a.section.classId, g);
+  }
+  const groups = [...byClass.entries()];
+  const toggle = (id: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   if (years.isLoading) return <PageSpinner />;
   if (!years.data?.length) return <NoYears />;
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={Presentation}
         title="Teacher Assignments"
         description="Who teaches which subject in which section. Teachers only see the classes assigned to them (plus their class-teacher section)."
-        actions={
-          <>
-            <YearPicker yearId={yearId} onChange={setYearId} years={years.data} />
-            {manage && <Button onClick={() => setAdding(true)}>Assign teacher</Button>}
-          </>
-        }
       />
-      <Card>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.length ? (
-          <EmptyState title="No assignments yet" />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Section</th>
-                <th className="px-4 py-3 font-medium">Subject</th>
-                <th className="px-4 py-3 font-medium">Teacher</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {list.data.map((a) => (
-                <tr key={a.id}>
-                  <td className="px-4 py-3 font-medium text-ink">
-                    {a.section.className} – {a.section.name}
-                  </td>
-                  <td className="px-4 py-3 text-ink">{a.subject.name}</td>
-                  <td className="px-4 py-3 text-ink-muted">
-                    {a.employee.fullName}{' '}
-                    <span className="text-xs">({a.employee.employeeCode})</span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (
-                            await confirm({
-                              title: 'Remove this assignment?',
-                              confirmLabel: 'Remove',
-                              tone: 'danger',
-                            })
-                          )
-                            void del.mutate(a.id);
-                        }}
-                        aria-label="Remove assignment"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="mb-3 grid gap-2.5 sm:mb-4 sm:grid-cols-[minmax(0,18rem)_1fr_auto] sm:gap-3">
+        <div className="relative">
+          <CalendarDays
+            className="pointer-events-none absolute left-3 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <YearPicker
+            yearId={yearId}
+            onChange={setYearId}
+            years={years.data}
+            className="w-full !pl-10"
+          />
+        </div>
+        <div className="relative order-3 sm:order-2">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Class, subject or teacher"
+            aria-label="Search by class, section, subject or teacher"
+            className="!pl-10"
+          />
+        </div>
+        {manage && (
+          <Button onClick={() => setAdding(true)} className="order-2 w-full sm:order-3 sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" /> Assign teacher
+          </Button>
         )}
-      </Card>
+      </div>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !groups.length ? (
+        <Card>
+          <EmptyState
+            icon={Presentation}
+            title={list.data?.length ? 'No assignment matches your search' : 'No assignments yet'}
+          />
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Classes">
+          {groups.map(([classId, g]) => (
+            <ClassAssignmentsCard
+              key={classId}
+              className={g.name}
+              assignments={g.items}
+              open={Boolean(needle) || opened.has(classId)}
+              onToggle={() => toggle(classId)}
+              onEdit={manage ? setChanging : undefined}
+              onRemove={
+                manage
+                  ? async (a) => {
+                      if (
+                        await confirm({
+                          title: 'Remove this assignment?',
+                          message: `${a.employee.fullName} will no longer teach ${a.subject.name} in ${a.section.className} – ${a.section.name}.`,
+                          confirmLabel: 'Remove',
+                          tone: 'danger',
+                        })
+                      )
+                        void del.mutate(a.id);
+                    }
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
       {adding && <AssignmentEditor yearId={yearId} onClose={() => setAdding(false)} />}
+      {changing && (
+        <AssignmentEditor yearId={yearId} item={changing} onClose={() => setChanging(null)} />
+      )}
     </div>
   );
 }
 
-function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => void }) {
+function AssignmentEditor({
+  yearId,
+  item,
+  onClose,
+}: {
+  yearId: string;
+  /** Changing the teacher of this assignment (section and subject stay). */
+  item?: TeacherAssignmentItem;
+  onClose: () => void;
+}) {
   const staff = useEmployeeOptions();
   const sections = useSectionOptions(yearId);
   const create = useCreateAssignment();
+  const remove = useDeleteAssignment();
   const errs = useFormErrors();
-  const [form, setForm] = useState({ employeeId: '', sectionId: '', classSubjectId: '' });
+  const [form, setForm] = useState({
+    employeeId: item?.employee.id ?? '',
+    sectionId: item?.section.id ?? '',
+    classSubjectId: item?.classSubjectId ?? '',
+  });
   const section = sections.options.find((s) => s.id === form.sectionId);
   const classSubjects = sections.data?.find((c) => c.class.id === section?.classId)?.subjects ?? [];
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     errs.clear();
     try {
+      if (item && form.employeeId === item.employee.id) return onClose();
+      // There is no "update": add the new teacher, then remove the old assignment.
       await create.mutateAsync({ academicYearId: yearId, ...form });
+      if (item) await remove.mutateAsync(item.id);
       onClose();
     } catch (err) {
       errs.set(err);
@@ -1066,7 +1126,12 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
     <Modal
       open
       onClose={onClose}
-      title="Assign a teacher"
+      title={item ? 'Change teacher' : 'Assign a teacher'}
+      description={
+        item
+          ? `${item.subject.name} in ${item.section.className} – ${item.section.name}`
+          : undefined
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -1074,10 +1139,10 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           </Button>
           <Button
             onClick={() => submit()}
-            loading={create.isPending}
+            loading={create.isPending || remove.isPending}
             disabled={!form.employeeId || !form.classSubjectId}
           >
-            Assign
+            {item ? 'Save' : 'Assign'}
           </Button>
         </>
       }
@@ -1108,6 +1173,7 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           <Select
             id="ta-sec"
             value={form.sectionId}
+            disabled={Boolean(item)}
             onChange={(e) =>
               setForm((f) => ({ ...f, sectionId: e.target.value, classSubjectId: '' }))
             }
@@ -1127,7 +1193,7 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           <Select
             id="ta-sub"
             value={form.classSubjectId}
-            disabled={!section}
+            disabled={!section || Boolean(item)}
             onChange={(e) => setForm((f) => ({ ...f, classSubjectId: e.target.value }))}
           >
             <option value="">
