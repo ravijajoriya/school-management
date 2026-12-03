@@ -7,7 +7,24 @@ import {
   type PageKey,
   type SiteIcon,
 } from '@school/shared';
-import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Plus, Trash2 } from 'lucide-react';
+import {
+  AppWindow,
+  ArrowDown,
+  ArrowUp,
+  Building2,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  House,
+  ImageIcon,
+  Landmark,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useBlocker, useParams } from 'react-router';
 import { SiteIconView } from '@/components/common/icons';
@@ -16,6 +33,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Field,
   Input,
   PageHeader,
@@ -27,50 +45,120 @@ import { formatDateTime } from '@/lib/format';
 import { mediaUrl } from '@/lib/public-api';
 import { usePublishPage, useSavePage, useWebsitePage, useWebsitePages } from '../cms-api';
 import { MediaPicker } from '../cms/MediaPicker';
+import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 import { PAGE_DESCRIPTIONS, PAGE_FIELDS, PAGE_PUBLIC_PATHS, type FieldDef } from './page-fields';
 
 type Json = Record<string, unknown>;
 
 // --- Page list ----------------------------------------------------------------------------
 
+const PAGE_LOOK: Record<PageKey, [typeof Landmark, string]> = {
+  site: [Landmark, 'bg-blue-50 text-blue-700'],
+  home: [House, 'bg-violet-50 text-violet-700'],
+  about: [Users, 'bg-orange-50 text-orange-600'],
+  academics: [GraduationCap, 'bg-green-50 text-green-700'],
+  facilities: [Building2, 'bg-sky-50 text-sky-700'],
+  admissions: [FileText, 'bg-rose-50 text-rose-600'],
+};
+
 export function WebsitePagesPage() {
   const pages = useWebsitePages();
+  const [q, setQ] = useState('');
   if (pages.isLoading) return <PageSpinner />;
   if (pages.isError) return <Alert>{errorMessages(pages.error)[0]}</Alert>;
   const byKey = new Map(pages.data?.map((p) => [p.pageKey, p]));
+  const needle = q.trim().toLowerCase();
+  const keys = PAGE_KEYS.filter(
+    (k) => !needle || `${PAGE_LABELS[k]} ${PAGE_DESCRIPTIONS[k]}`.toLowerCase().includes(needle),
+  );
   return (
-    <div>
-      <PageHeader
-        title="Website"
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={AppWindow}
+        title="Website Pages"
         description="Edit the public website. Changes are saved as a draft and go live only when you publish."
       />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {PAGE_KEYS.map((key) => {
-          const page = byKey.get(key);
-          return (
-            <Link key={key} to={`/admin/website/${key}`}>
-              <Card className="h-full p-5 transition-shadow hover:shadow-md">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-semibold text-brand-navy">{PAGE_LABELS[key]}</h2>
-                  {page &&
-                    (page.hasUnpublishedChanges ? (
-                      <Badge tone="amber">Unpublished changes</Badge>
-                    ) : (
-                      <Badge tone="green">Live</Badge>
-                    ))}
-                </div>
-                <p className="mt-2 text-sm text-ink-muted">{PAGE_DESCRIPTIONS[key]}</p>
-                {page && (
-                  <p className="mt-3 text-xs text-ink-muted">
-                    Last edited {formatDateTime(page.updatedAt)}
-                    {page.updatedBy ? ` by ${page.updatedBy.fullName}` : ''}
-                  </p>
-                )}
-              </Card>
-            </Link>
-          );
-        })}
+      <div className="relative mb-3 sm:mb-4">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search pages…"
+          aria-label="Search pages"
+          className="!pl-10"
+        />
       </div>
+      {!keys.length ? (
+        <Card>
+          <EmptyState icon={AppWindow} title="No page matches your search" />
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Website pages">
+          {keys.map((key) => {
+            const page = byKey.get(key);
+            const [Icon, tone] = PAGE_LOOK[key];
+            return (
+              <li key={key}>
+                <Link
+                  to={`/admin/website/${key}`}
+                  className="flex items-start gap-3 rounded-xl border border-gray-200/80 bg-white p-3.5 shadow-sm shadow-gray-200/50 transition-colors hover:border-brand-navy/30 sm:gap-4 sm:p-4"
+                >
+                  <span
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${tone}`}
+                  >
+                    <Icon className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-[15.5px] font-bold leading-snug text-brand-navy sm:text-[16px]">
+                        {PAGE_LABELS[key]}
+                      </span>
+                      {page &&
+                        (page.hasUnpublishedChanges ? (
+                          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-[12.5px] font-semibold text-amber-800">
+                            <span
+                              className="h-2 w-2 rounded-full bg-amber-500"
+                              aria-hidden="true"
+                            />
+                            Unpublished changes
+                          </span>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-0.5 text-[12.5px] font-semibold text-green-800">
+                            <span
+                              className="h-2 w-2 rounded-full bg-green-600"
+                              aria-hidden="true"
+                            />
+                            Live
+                          </span>
+                        ))}
+                    </span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted sm:text-[13.5px]">
+                      {PAGE_DESCRIPTIONS[key]}
+                    </span>
+                    {page && (
+                      <span className="mt-1.5 flex items-start gap-1.5 text-[11.5px] text-ink-muted sm:text-[12px]">
+                        <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Last edited {formatDateTime(page.updatedAt)}
+                          {page.updatedBy ? ` by ${page.updatedBy.fullName}` : ''}
+                        </span>
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight
+                    className="mt-3 h-5 w-5 shrink-0 self-center text-ink"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
