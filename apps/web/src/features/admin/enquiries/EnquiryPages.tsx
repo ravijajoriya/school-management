@@ -7,6 +7,7 @@ import {
   ENQUIRY_STATUSES,
   PERMISSIONS,
   createEnquirySchema,
+  type ContactMessageItem,
   type ContactMessageStatus,
   type CreateEnquiryInput,
   type EnquiryDetail,
@@ -21,22 +22,22 @@ import {
   GraduationCap,
   Clock,
   History,
+  Mail,
   Plus,
+  Search,
   Users,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -62,6 +63,7 @@ import {
   useUpdateEnquiry,
 } from '../cms-api';
 import { ConvertEnquiryModal } from '../students/ConvertEnquiryModal';
+import { ContactMessagesHero, MessageCard, MSG_CARD, MSG_NEXT_BUTTON } from './ContactMessageParts';
 import {
   EnquiryDetailsCard,
   EnquiryHero,
@@ -687,99 +689,146 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
 
 // --- Contact messages ------------------------------------------------------------------------------
 
+const MESSAGE_STATUS_LABELS: Record<ContactMessageStatus, string> = {
+  NEW: 'New',
+  READ: 'Read',
+  ARCHIVED: 'Archived',
+};
+const DONE_TEXT: Record<ContactMessageStatus, string> = {
+  NEW: 'moved back to new',
+  READ: 'marked as read',
+  ARCHIVED: 'archived',
+};
+
 export function ContactMessagesPage() {
   const [status, setStatus] = useState<ContactMessageStatus | ''>('NEW');
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const debounced = useDebouncedValue(search);
   const { page, pageSize, setPage, setPageSize } = usePagination();
-  const list = useContactMessages({ status: status || undefined, page, pageSize });
+  const list = useContactMessages({
+    status: status || undefined,
+    search: debounced || undefined,
+    page,
+    pageSize,
+  });
   const update = useUpdateContactMessage();
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    if (notice?.tone !== 'success') return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const setMessageStatus = async (m: ContactMessageItem, next: ContactMessageStatus) => {
+    setNotice(null);
+    try {
+      await update.mutateAsync({ id: m.id, status: next });
+      setNotice({ tone: 'success', text: `${m.fullName}'s message ${DONE_TEXT[next]}.` });
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorMessages(e)[0] });
+    }
+  };
+  const busyFor = (id: string) =>
+    update.isPending && update.variables?.id === id ? update.variables.status : null;
+
   return (
-    <div>
-      <PageHeader title="Contact Messages" description="Messages sent through the Contact page." />
-      <Card>
-        <div className="flex gap-3 border-b border-gray-200 p-4">
-          <Select
-            className="max-w-[180px]"
+    <div className="max-w-4xl">
+      <ContactMessagesHero />
+      <div className="mb-3 flex gap-2.5 sm:mb-4">
+        <div className={`min-w-0 flex-1 p-2 sm:p-2.5 ${MSG_CARD}`}>
+          <IconSelect
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as ContactMessageStatus | '');
               setPage(1);
             }}
             aria-label="Filter by status"
+            className="[&_select]:!h-11 [&_select]:!rounded-xl [&_select]:!border-[#E4E7F2] [&_select]:!text-[#142447] [&_select]:focus:!border-[#9254E8] [&_select]:focus:!ring-[#9254E8]/30"
           >
             <option value="">All messages</option>
             {CONTACT_MESSAGE_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s === 'NEW' ? 'New' : s === 'READ' ? 'Read' : 'Archived'}
+                {MESSAGE_STATUS_LABELS[s]}
               </option>
             ))}
-          </Select>
+          </IconSelect>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No messages" />
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {list.data.items.map((m) => (
-              <li key={m.id} className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-ink">
-                      {m.fullName} {m.status === 'NEW' && <Badge tone="gold">New</Badge>}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      <a href={`mailto:${m.email}`} className="hover:underline">
-                        {m.email}
-                      </a>{' '}
-                      ·{' '}
-                      <a href={`tel:${m.phone}`} className="hover:underline">
-                        {m.phone}
-                      </a>{' '}
-                      · {formatDateTime(m.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    {m.status !== 'READ' && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => update.mutate({ id: m.id, status: 'READ' })}
-                      >
-                        Mark read
-                      </Button>
-                    )}
-                    {m.status !== 'ARCHIVED' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => update.mutate({ id: m.id, status: 'ARCHIVED' })}
-                      >
-                        Archive
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                <p className="mt-2 whitespace-pre-line text-sm text-ink">{m.message}</p>
-                {m.handledBy && (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Handled by {m.handledBy.fullName} · {formatDateTime(m.handledAt)}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {list.data && list.data.total > 0 && (
+        <button
+          type="button"
+          onClick={() => setSearching((o) => !o)}
+          aria-expanded={searching}
+          aria-controls="message-search"
+          aria-label="Search messages"
+          className={`flex w-[60px] shrink-0 items-center justify-center text-[#142447] transition-colors hover:text-[#7138D4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9254E8] sm:w-16 ${MSG_CARD} ${searching || search ? '!border-[#C9B2F3] !bg-[#F8F4FF] text-[#7138D4]' : ''}`}
+        >
+          <Search className="h-6 w-6" aria-hidden="true" />
+        </button>
+      </div>
+      {searching && (
+        <div id="message-search" className={`mb-3 p-2 sm:mb-4 sm:p-2.5 ${MSG_CARD}`}>
+          <SearchBox
+            autoFocus
+            placeholder="Name, email, phone or message"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Search messages"
+            className="[&_input]:!h-11 [&_input]:!rounded-xl [&_input]:!border-[#E4E7F2] [&_input]:focus:!border-[#9254E8] [&_input]:focus:!ring-[#9254E8]/30"
+          />
+        </div>
+      )}
+      {notice && (
+        <div className="mb-3 sm:mb-4" role={notice.tone === 'success' ? 'status' : undefined}>
+          <Alert tone={notice.tone === 'success' ? 'success' : undefined}>{notice.text}</Alert>
+        </div>
+      )}
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <div className={MSG_CARD}>
+          <EmptyState
+            icon={Mail}
+            title="No messages"
+            description={
+              search
+                ? 'Nothing matches your search.'
+                : status === 'NEW'
+                  ? 'You are all caught up.'
+                  : undefined
+            }
+          />
+        </div>
+      ) : (
+        <ul className="space-y-3.5 sm:space-y-4" aria-label="Contact messages">
+          {list.data.items.map((m) => (
+            <MessageCard
+              key={m.id}
+              item={m}
+              busy={busyFor(m.id)}
+              onSetStatus={(next) => void setMessageStatus(m, next)}
+            />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.total > 0 && (
+        <div className={`mt-3.5 sm:mt-4 ${MSG_CARD}`}>
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
             onChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
+            nextClassName={MSG_NEXT_BUTTON}
           />
-        )}
-      </Card>
+        </div>
+      )}
     </div>
   );
 }
