@@ -12,6 +12,7 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -22,6 +23,7 @@ import {
   Landmark,
   Plus,
   Search,
+  Send,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -30,13 +32,11 @@ import { Link, useBlocker, useParams } from 'react-router';
 import { SiteIconView } from '@/components/common/icons';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
   Field,
   Input,
-  PageHeader,
   PageSpinner,
   Select,
 } from '@/components/ui';
@@ -46,6 +46,7 @@ import { mediaUrl } from '@/lib/public-api';
 import { usePublishPage, useSavePage, useWebsitePage, useWebsitePages } from '../cms-api';
 import { MediaPicker } from '../cms/MediaPicker';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
+import { PageSection, PublishStatus } from './EditorParts';
 import { PAGE_DESCRIPTIONS, PAGE_FIELDS, PAGE_PUBLIC_PATHS, type FieldDef } from './page-fields';
 
 type Json = Record<string, unknown>;
@@ -265,49 +266,51 @@ function EditorForm({
     }
   };
 
+  const [LookIcon, lookTone] = PAGE_LOOK[pageKey];
+  const busy = save.isPending || publish.isPending;
+
   return (
     <div className="max-w-4xl">
-      <PageHeader
-        title={PAGE_LABELS[pageKey]}
-        description={PAGE_DESCRIPTIONS[pageKey]}
-        actions={
+      <header className="mb-4 flex items-start gap-2.5 sm:mb-5 sm:gap-4">
+        <Link
+          to="/admin/website"
+          aria-label="Back to Website Pages"
+          className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-ink shadow-sm sm:w-10 hover:border-brand-navy/40 hover:text-brand-navy"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </Link>
+        <span
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${lookTone}`}
+        >
+          <LookIcon className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[19px] font-bold leading-tight text-brand-navy sm:text-2xl">
+            {PAGE_LABELS[pageKey]}
+          </h1>
+          <p className="mt-1 text-[14px] text-ink-muted sm:text-[15px]">
+            {PAGE_DESCRIPTIONS[pageKey]}
+          </p>
           <a
             href={PAGE_PUBLIC_PATHS[pageKey]}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-sm font-medium text-brand-navy hover:underline"
+            className="mt-1.5 inline-flex items-center gap-1.5 text-[15px] font-medium text-blue-800 hover:underline"
           >
             View live page <ExternalLink className="h-4 w-4" aria-hidden="true" />
           </a>
-        }
-      />
-      <div className="sticky top-0 z-10 -mx-4 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-surface/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-        <span className="text-sm text-ink-muted">
-          {dirty ? (
-            <Badge tone="amber">Unsaved edits</Badge>
-          ) : hasUnpublished || save.isSuccess ? (
-            <Badge tone="amber">Draft differs from live site</Badge>
-          ) : (
-            <Badge tone="green">Live</Badge>
-          )}{' '}
-          {publishedAt &&
-            `Last published ${formatDateTime(publish.data?.publishedAt ?? publishedAt)}`}
-        </span>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onSave} loading={save.isPending} disabled={!dirty}>
-            Save draft
-          </Button>
-          <Button onClick={onPublish} loading={publish.isPending}>
-            Publish
-          </Button>
         </div>
-      </div>
+      </header>
+      <PublishStatus
+        state={dirty ? 'unsaved' : hasUnpublished || save.isSuccess ? 'draft' : 'live'}
+        publishedAt={publish.data?.publishedAt ?? publishedAt}
+      />
       {message && (
         <div className="mb-4">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
-      <Card className="space-y-6 p-6">
+      <Card className="space-y-5 p-3 sm:space-y-6 sm:p-5">
         <Fields
           fields={PAGE_FIELDS[pageKey]}
           value={value}
@@ -316,8 +319,21 @@ function EditorForm({
           onChange={update}
         />
       </Card>
+      <div className="sticky -bottom-8 z-20 -mx-4 -mb-8 mt-4 grid sm:-bottom-6 sm:-mb-6 grid-cols-2 gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:flex sm:justify-end sm:px-6">
+        <Button
+          variant="secondary"
+          onClick={onSave}
+          loading={save.isPending}
+          disabled={!dirty || busy}
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" /> Save draft
+        </Button>
+        <Button onClick={onPublish} loading={publish.isPending} disabled={busy}>
+          <Send className="h-4 w-4" aria-hidden="true" /> Publish
+        </Button>
+      </div>
       {blocker.state === 'blocked' && (
-        <div className="fixed inset-x-0 bottom-6 z-50 mx-auto w-fit">
+        <div className="fixed inset-x-4 bottom-24 z-50 mx-auto w-fit max-w-[calc(100%-2rem)]">
           <Alert tone="warning">
             <span className="mr-3">You have unsaved edits. Leave anyway?</span>
             <Button size="sm" variant="danger" onClick={() => blocker.proceed()}>
@@ -356,18 +372,42 @@ interface FieldsProps {
 }
 
 function Fields({ fields, value, path, errors, onChange }: FieldsProps) {
+  const view = (f: FieldDef) =>
+    // A section only groups the form: its fields read and write at this same level.
+    f.kind === 'section' ? (
+      <PageSection key={f.key} id={f.key} icon={f.icon} label={f.label}>
+        <Fields fields={f.fields} value={value} path={path} errors={errors} onChange={onChange} />
+      </PageSection>
+    ) : (
+      <FieldView
+        key={f.key}
+        def={f}
+        value={value?.[f.key]}
+        path={[...path, f.key]}
+        errors={errors}
+        onChange={onChange}
+      />
+    );
+  // Runs of half-width fields share a row on wider screens.
+  const rows: (FieldDef | FieldDef[])[] = [];
+  for (const f of fields) {
+    const last = rows.at(-1);
+    if (f.kind === 'text' && f.half) {
+      if (Array.isArray(last) && last.length < 2) last.push(f);
+      else rows.push([f]);
+    } else rows.push(f);
+  }
   return (
     <>
-      {fields.map((f) => (
-        <FieldView
-          key={f.key}
-          def={f}
-          value={value?.[f.key]}
-          path={[...path, f.key]}
-          errors={errors}
-          onChange={onChange}
-        />
-      ))}
+      {rows.map((r) =>
+        Array.isArray(r) ? (
+          <div key={r.map((f) => f.key).join('-')} className="grid gap-4 sm:grid-cols-2">
+            {r.map(view)}
+          </div>
+        ) : (
+          view(r)
+        ),
+      )}
     </>
   );
 }
@@ -388,29 +428,61 @@ function FieldView({
   const id = path.join('.');
   const error = errors[id];
   switch (def.kind) {
-    case 'text':
-      return (
-        <Field label={def.label} htmlFor={id} error={error} hint={def.hint}>
-          {def.rows ? (
-            <textarea
-              id={id}
-              rows={def.rows}
-              value={(value as string) ?? ''}
-              placeholder={def.placeholder}
-              onChange={(e) => onChange(path, e.target.value)}
-              className={`block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${error ? 'border-red-500 focus:ring-red-200' : 'border-gray-300 focus:border-brand-navy focus:ring-brand-gold/40'}`}
-            />
-          ) : (
-            <Input
-              id={id}
-              value={(value as string) ?? ''}
-              placeholder={def.placeholder}
-              invalid={!!error}
-              onChange={(e) => onChange(path, e.target.value)}
+    case 'text': {
+      const Icon = def.icon;
+      const control = def.rows ? (
+        <textarea
+          id={id}
+          rows={def.rows}
+          value={(value as string) ?? ''}
+          placeholder={def.placeholder}
+          aria-label={def.hideLabel ? def.label : undefined}
+          aria-required={def.required || undefined}
+          aria-invalid={!!error || undefined}
+          onChange={(e) => onChange(path, e.target.value)}
+          className={`block w-full rounded-md border px-3 py-2 text-base focus:outline-none focus:ring-2 sm:text-sm ${error ? 'border-red-500 focus:ring-red-200' : 'border-gray-300 focus:border-brand-navy focus:ring-brand-gold/40'}`}
+        />
+      ) : (
+        <div className="relative">
+          {Icon && (
+            <Icon
+              className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink"
+              aria-hidden="true"
             />
           )}
+          <Input
+            id={id}
+            type={def.type ?? 'text'}
+            inputMode={def.type === 'tel' ? 'tel' : undefined}
+            value={(value as string) ?? ''}
+            placeholder={def.placeholder}
+            aria-label={def.hideLabel ? def.label : undefined}
+            aria-required={def.required || undefined}
+            invalid={!!error}
+            onChange={(e) => onChange(path, e.target.value)}
+            className={Icon ? '!pl-10' : undefined}
+          />
+        </div>
+      );
+      if (def.hideLabel)
+        return (
+          <div className="space-y-1">
+            {control}
+            {error ? (
+              <p className="text-xs text-red-600" role="alert">
+                {error}
+              </p>
+            ) : (
+              def.hint && <p className="text-xs text-ink-muted">{def.hint}</p>
+            )}
+          </div>
+        );
+      return (
+        <Field label={def.label} htmlFor={id} error={error} hint={def.hint} required={def.required}>
+          {control}
         </Field>
       );
+    }
     case 'image':
       return (
         <ImageField
@@ -444,7 +516,19 @@ function FieldView({
           </div>
         </Field>
       );
+    case 'section':
+      return null; // Rendered by Fields.
     case 'group':
+      if (def.bare)
+        return (
+          <Fields
+            fields={def.fields}
+            value={(value as Json) ?? {}}
+            path={path}
+            errors={errors}
+            onChange={onChange}
+          />
+        );
       return (
         <fieldset className="space-y-4 rounded-lg border border-gray-200 p-4">
           <legend className="px-1 text-sm font-semibold text-brand-navy">{def.label}</legend>
