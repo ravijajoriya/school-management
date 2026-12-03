@@ -207,11 +207,14 @@ export function RowMenu({
   label,
   items,
   boxed = false,
+  horizontal = false,
 }: {
   label: string;
   items: RowMenuItem[];
   /** A bordered square button with a horizontal ⋯ (card footers). */
   boxed?: boolean;
+  /** A plain horizontal ⋯ (table rows). */
+  horizontal?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -244,13 +247,13 @@ export function RowMenu({
         className={
           boxed
             ? 'flex h-10 w-11 items-center justify-center rounded-lg border border-gray-300 bg-white text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy'
-            : 'flex h-8 w-5 items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100'
+            : `flex h-8 ${horizontal ? 'w-8' : 'w-5'} items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100`
         }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
       >
-        {boxed ? (
+        {boxed || horizontal ? (
           <Ellipsis className="h-5 w-5" aria-hidden="true" />
         ) : (
           <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
