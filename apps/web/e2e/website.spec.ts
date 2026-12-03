@@ -69,7 +69,7 @@ test.describe('Public website & CMS', () => {
     const dialog = page.getByRole('dialog', { name: 'New announcement' });
     await dialog.getByLabel('Title').fill('School closed on Makar Sankranti');
     await dialog.getByLabel('Text').fill('The school will remain closed on 14th January.');
-    await dialog.getByLabel('Status').selectOption('PUBLISHED');
+    await dialog.getByRole('radio', { name: 'Published' }).check();
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(
       page

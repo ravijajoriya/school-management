@@ -12,10 +12,14 @@ import {
   type NoticeItem,
 } from '@school/shared';
 import {
+  Archive,
+  CalendarDays,
+  CalendarX2,
   CircleCheck,
   EyeOff,
   FileText,
   Filter,
+  Info,
   Megaphone,
   Pencil,
   PencilLine,
@@ -268,6 +272,14 @@ export function AnnouncementsAdminPage() {
   );
 }
 
+const ANNOUNCEMENT_BODY_MAX = 10_000;
+
+const STATUS_CHOICE: Record<AnnouncementStatus, [typeof FileText, string]> = {
+  DRAFT: [FileText, 'text-ink-muted'],
+  PUBLISHED: [CircleCheck, 'text-green-600'],
+  ARCHIVED: [Archive, 'text-ink-muted'],
+};
+
 function AnnouncementEditor({
   item,
   onClose,
@@ -305,18 +317,23 @@ function AnnouncementEditor({
     }
   };
 
+  // Archiving only makes sense for something that already exists.
+  const statuses = ANNOUNCEMENT_STATUSES.filter((st) => item || st !== 'ARCHIVED');
+
   return (
     <Modal
       open
       onClose={onClose}
       title={item ? 'Edit announcement' : 'New announcement'}
+      icon={Megaphone}
+      tone="blue"
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button onClick={() => submit()} loading={save.isPending}>
+          <Button onClick={() => submit()} loading={save.isPending} className="flex-1 sm:flex-none">
             Save
           </Button>
         </>
@@ -330,59 +347,105 @@ function AnnouncementEditor({
             value={form.title}
             onChange={set('title')}
             invalid={!!errs.fields.title}
+            maxLength={180}
+            placeholder="e.g. School closed on Holi"
           />
         </Field>
-        <Field
-          label="Text"
-          htmlFor="a-body"
-          error={errs.fields.body}
-          required
-          hint="Plain text. Line breaks are kept."
-        >
+        <Field label="Text" htmlFor="a-body" error={errs.fields.body} required>
           <textarea
             id="a-body"
-            rows={6}
-            className={textarea}
+            rows={5}
+            className={`${textarea} text-base sm:text-sm`}
             value={form.body}
             onChange={set('body')}
+            maxLength={ANNOUNCEMENT_BODY_MAX}
+            aria-describedby="a-body-hint"
           />
+          <div className="mt-1.5 flex items-start justify-between gap-3 text-[12.5px] text-ink-muted">
+            <p id="a-body-hint" className="flex items-center gap-1.5">
+              <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Plain text. Line breaks are kept.
+            </p>
+            <p className="shrink-0 tabular-nums" aria-live="polite">
+              {form.body.length.toLocaleString('en-IN')} /{' '}
+              {ANNOUNCEMENT_BODY_MAX.toLocaleString('en-IN')}
+            </p>
+          </div>
         </Field>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Status" htmlFor="a-status">
-            <Select id="a-status" value={form.status} onChange={set('status')}>
-              {ANNOUNCEMENT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s.charAt(0) + s.slice(1).toLowerCase()}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Show from"
-            htmlFor="a-from"
-            error={errs.fields.publishAt}
-            hint="Empty = immediately"
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-ink">Status</legend>
+          <div
+            className={`grid gap-2.5 sm:gap-3 ${statuses.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}
           >
-            <Input
-              id="a-from"
-              type="datetime-local"
-              value={form.publishAt}
-              onChange={set('publishAt')}
-            />
-          </Field>
-          <Field
-            label="Hide after"
-            htmlFor="a-to"
-            error={errs.fields.expiresAt}
-            hint="Empty = never"
-          >
-            <Input
-              id="a-to"
-              type="datetime-local"
-              value={form.expiresAt}
-              onChange={set('expiresAt')}
-            />
-          </Field>
+            {statuses.map((st) => {
+              const [Icon, tone] = STATUS_CHOICE[st];
+              const on = form.status === st;
+              return (
+                <label
+                  key={st}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border ${st === 'ARCHIVED' ? 'col-span-2 sm:col-span-1' : ''} px-3 py-3 text-[15px] font-medium transition-colors sm:px-4 ${on ? 'border-blue-500 bg-blue-50 text-brand-navy' : 'border-gray-200 bg-white text-ink hover:border-brand-navy/40'} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-gold/50`}
+                >
+                  <input
+                    type="radio"
+                    name="a-status"
+                    value={st}
+                    checked={on}
+                    onChange={set('status')}
+                    className="h-5 w-5 shrink-0 accent-blue-600"
+                  />
+                  <Icon className={`h-5 w-5 shrink-0 ${tone}`} aria-hidden="true" />
+                  {st.charAt(0) + st.slice(1).toLowerCase()}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        <div className="space-y-4 pt-1">
+          {(
+            [
+              ['a-from', 'Show from', CalendarDays, 'publishAt', 'Empty = immediately'],
+              ['a-to', 'Hide after', CalendarX2, 'expiresAt', 'Empty = never'],
+            ] as const
+          ).map(([id, label, Icon, key, hint]) => (
+            <div
+              key={id}
+              className="grid grid-cols-[6.75rem_1fr] items-start gap-x-2.5 sm:grid-cols-[9rem_1fr] sm:gap-x-3"
+            >
+              <label
+                htmlFor={id}
+                className="flex h-11 items-center gap-2 whitespace-nowrap text-[15px] font-medium text-ink sm:gap-2.5"
+              >
+                <Icon className="h-5 w-5 shrink-0 text-blue-700" aria-hidden="true" />
+                {label}
+              </label>
+              <div className="min-w-0">
+                <div className="relative">
+                  <Input
+                    id={id}
+                    type="datetime-local"
+                    value={form[key]}
+                    onChange={set(key)}
+                    invalid={!!errs.fields[key]}
+                    aria-describedby={`${id}-hint`}
+                    className="relative min-h-11 w-full !pr-9 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                  />
+                  <CalendarDays
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+                    aria-hidden="true"
+                  />
+                </div>
+                {errs.fields[key] ? (
+                  <p id={`${id}-hint`} className="mt-1 text-[12.5px] text-red-700">
+                    {errs.fields[key]}
+                  </p>
+                ) : (
+                  <p id={`${id}-hint`} className="mt-1 text-[12.5px] text-ink-muted">
+                    {hint}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </form>
     </Modal>
