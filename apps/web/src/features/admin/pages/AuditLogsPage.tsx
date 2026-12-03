@@ -1,176 +1,128 @@
 import type { AuditLogItem } from '@school/shared';
-import { Fragment, useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Input,
-  PageHeader,
-  PageSpinner,
-  Pagination,
-} from '@/components/ui';
+import { FileSearch } from 'lucide-react';
+import { useState } from 'react';
+import { Alert, Button, EmptyState, PageSpinner, Pagination } from '@/components/ui';
 import { errorMessages } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
-import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { useAuditLogs } from '../api';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { usePagination } from '@/lib/use-pagination';
+import { useAuditLogs } from '../api';
+import {
+  ActionBadge,
+  AuditCard,
+  AuditDetails,
+  AuditFilters,
+  AuditHero,
+  AuditSurface,
+  type AuditFilterValues,
+} from '../components/AuditParts';
 
-const ACTION_LABELS: Record<string, string> = {
-  'auth.login_succeeded': 'Signed in',
-  'auth.login_failed': 'Failed sign-in',
-  'auth.logout': 'Signed out',
-  'auth.refresh_token_reused': 'Suspicious session reuse',
-  'auth.password_changed': 'Changed password',
-  'user.created': 'User created',
-  'user.updated': 'User updated',
-  'user.roles_changed': 'User roles changed',
-  'user.password_reset': 'Password reset by admin',
-  'role.created': 'Role created',
-  'role.updated': 'Role updated',
-  'role.deleted': 'Role deleted',
-  'role.permissions_changed': 'Role permissions changed',
-};
-
-const actionTone = (action: string) =>
-  action === 'auth.login_failed' || action === 'auth.refresh_token_reused'
-    ? 'red'
-    : action.startsWith('auth.')
-      ? 'gray'
-      : 'navy';
+const EMPTY: AuditFilterValues = { action: '', from: '', to: '' };
 
 export function AuditLogsPage() {
-  const [action, setAction] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [draft, setDraft] = useState<AuditFilterValues>(EMPTY);
+  const [applied, setApplied] = useState<AuditFilterValues>(EMPTY);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [viewing, setViewing] = useState<AuditLogItem | null>(null);
   const { page, pageSize, setPage, setPageSize } = usePagination();
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const debouncedAction = useDebouncedValue(action);
+  const wide = useMediaQuery('(min-width: 768px)');
 
-  const logs = useAuditLogs({ action: debouncedAction, from, to, page, pageSize });
+  const logs = useAuditLogs({ ...applied, action: applied.action.trim(), page, pageSize });
+  const filtering = !!(applied.action || applied.from || applied.to);
+
+  const apply = () => {
+    setApplied(draft);
+    setPage(1);
+    // On a phone, fold the filters away so the results come into view.
+    if (!wide) setFiltersOpen(false);
+  };
+  const clear = () => {
+    setDraft(EMPTY);
+    setApplied(EMPTY);
+    setPage(1);
+  };
 
   return (
-    <div>
-      <PageHeader
-        title="Audit Logs"
-        description="A permanent record of sign-ins and administrative changes. Entries cannot be edited or deleted."
+    <div className="max-w-6xl">
+      <AuditHero />
+      <AuditFilters
+        draft={draft}
+        applied={applied}
+        open={filtersOpen}
+        onToggle={() => setFiltersOpen((o) => !o)}
+        onChange={setDraft}
+        onApply={apply}
+        onClear={clear}
       />
-      <Card>
-        <div className="filter-bar flex flex-wrap items-end gap-3 border-b border-gray-200 p-4">
-          <label className="text-xs text-ink-muted">
-            Action
-            <Input
-              placeholder="e.g. login, user, role"
-              value={action}
-              onChange={(e) => {
-                setAction(e.target.value);
-                setPage(1);
-              }}
-              className="mt-1 w-56"
-            />
-          </label>
-          <label className="text-xs text-ink-muted">
-            From
-            <Input
-              type="date"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                setPage(1);
-              }}
-              className="mt-1"
-            />
-          </label>
-          <label className="text-xs text-ink-muted">
-            To
-            <Input
-              type="date"
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                setPage(1);
-              }}
-              className="mt-1"
-            />
-          </label>
-          {(action || from || to) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setAction('');
-                setFrom('');
-                setTo('');
-                setPage(1);
-              }}
-            >
-              Clear filters
-            </Button>
-          )}
-        </div>
 
-        {logs.isLoading ? (
-          <PageSpinner />
-        ) : logs.isError ? (
-          <div className="p-4">
-            <Alert>{errorMessages(logs.error)[0]}</Alert>
-          </div>
-        ) : !logs.data?.items.length ? (
-          <EmptyState title="No audit entries" description="Nothing matches these filters." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">When</th>
-                  <th className="px-4 py-3 font-medium">Who</th>
-                  <th className="px-4 py-3 font-medium">Action</th>
-                  <th className="px-4 py-3 font-medium">Record</th>
-                  <th className="px-4 py-3 font-medium">IP address</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {logs.data.items.map((log) => (
-                  <Fragment key={log.id}>
-                    <tr className="hover:bg-surface/60">
-                      <td className="whitespace-nowrap px-4 py-3 text-ink-muted">
+      {logs.isLoading ? (
+        <PageSpinner />
+      ) : logs.isError ? (
+        <Alert>{errorMessages(logs.error)[0]}</Alert>
+      ) : !logs.data?.items.length ? (
+        <AuditSurface>
+          <EmptyState
+            icon={FileSearch}
+            title="No audit entries"
+            description={filtering ? 'Nothing matches these filters.' : undefined}
+          />
+        </AuditSurface>
+      ) : (
+        <>
+          <ul className="space-y-3 md:hidden" aria-label="Audit entries">
+            {logs.data.items.map((log) => (
+              <AuditCard key={log.id} log={log} onDetails={() => setViewing(log)} />
+            ))}
+          </ul>
+          <AuditSurface className="hidden p-2 md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-separate border-spacing-0 text-sm text-[#182447]">
+                <thead className="bg-[#F1E8FF]/70 text-left">
+                  <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-semibold [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl">
+                    <th>When</th>
+                    <th>Who</th>
+                    <th>Action</th>
+                    <th>Record</th>
+                    <th>IP address</th>
+                    <th>
+                      <span className="sr-only">Details</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="[&>tr:not(:last-child)>td]:border-b [&>tr:not(:last-child)>td]:border-[#EEF0F7]">
+                  {logs.data.items.map((log) => (
+                    <tr key={log.id} className="[&>td]:px-4 [&>td]:py-3">
+                      <td className="whitespace-nowrap text-[#596579]">
                         {formatDateTime(log.createdAt)}
                       </td>
-                      <td className="px-4 py-3">
-                        {log.user?.fullName ?? <span className="text-ink-muted">—</span>}
+                      <td>{log.user?.fullName ?? <span className="text-[#596579]">—</span>}</td>
+                      <td>
+                        <ActionBadge action={log.action} />
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={actionTone(log.action)}>
-                          {ACTION_LABELS[log.action] ?? log.action}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{log.entityType}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-ink-muted">
-                        {log.ipAddress ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {(log.beforeJson != null || log.afterJson != null) && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setExpanded(expanded === log.id ? null : log.id)}
-                          >
-                            {expanded === log.id ? 'Hide' : 'Details'}
-                          </Button>
-                        )}
+                      <td className="text-[#596579]">{log.entityType}</td>
+                      <td className="font-mono text-xs text-[#596579]">{log.ipAddress ?? '—'}</td>
+                      <td className="text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="!text-[#7138D4] hover:!bg-[#F1E8FF]"
+                          onClick={() => setViewing(log)}
+                        >
+                          Details
+                        </Button>
                       </td>
                     </tr>
-                    {expanded === log.id && <DetailsRow log={log} />}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {logs.data && logs.data.total > 0 && (
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </AuditSurface>
+        </>
+      )}
+      {logs.data && logs.data.total > 0 && (
+        <AuditSurface className="mt-3 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={logs.data.page}
             totalPages={logs.data.totalPages}
             total={logs.data.total}
@@ -178,33 +130,9 @@ export function AuditLogsPage() {
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </AuditSurface>
+      )}
+      {viewing && <AuditDetails log={viewing} onClose={() => setViewing(null)} />}
     </div>
-  );
-}
-
-function DetailsRow({ log }: { log: AuditLogItem }) {
-  const block = (label: string, value: unknown) =>
-    value == null ? null : (
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 text-xs font-semibold uppercase text-ink-muted">{label}</div>
-        <pre className="overflow-x-auto rounded bg-white p-3 text-xs text-ink">
-          {JSON.stringify(value, null, 2)}
-        </pre>
-      </div>
-    );
-  return (
-    <tr className="bg-surface">
-      <td colSpan={6} className="px-4 py-3">
-        <div className="flex flex-wrap gap-4">
-          {block('Before', log.beforeJson)}
-          {block('After', log.afterJson)}
-        </div>
-        {log.userAgent && (
-          <p className="mt-2 truncate text-xs text-ink-muted">Device: {log.userAgent}</p>
-        )}
-      </td>
-    </tr>
   );
 }
