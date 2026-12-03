@@ -67,6 +67,13 @@ import { usePagination } from '@/lib/use-pagination';
 import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 import { AnnouncementCard } from './AnnouncementParts';
+import {
+  NewNoticeButton,
+  NoticeCard,
+  NoticeStatusBadge,
+  NoticeSurface,
+  NoticesHero,
+} from './NoticeParts';
 
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
@@ -646,68 +653,126 @@ function EventEditor({ item, onClose }: { item: EventItem | null; onClose: () =>
 
 // --- Internal notices ------------------------------------------------------------------------------
 
+const NOTICE_NEXT =
+  'bg-gradient-to-r from-[#7138D4] to-[#9254E8] !shadow-[#7138D4]/25 hover:from-[#6330BF] hover:to-[#8445DC] focus-visible:!ring-[#9254E8] disabled:!from-[#A68AE0] disabled:!to-[#B79BEA]';
+
 export function NoticesAdminPage() {
   const confirm = useConfirm();
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const list = useNotices(page, pageSize);
+  const roles = useRoles();
   const remove = useDeleteNotice();
   const [editing, setEditing] = useState<NoticeItem | 'new' | null>(null);
+  const [now] = useState(() => Date.now());
+  /** Role name for the audience code ("TEACHER" → "Teacher"); no code = all staff. */
+  const audience = (code: string | null) =>
+    code
+      ? (roles.data?.find((r) => r.code === code)?.name ??
+        code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' '))
+      : 'All staff';
+  const askDelete = async (n: NoticeItem) => {
+    if (await confirm({ title: `Delete "${n.title}"?`, confirmLabel: 'Delete', tone: 'danger' }))
+      void remove.mutate(n.id);
+  };
+  const deleting = (id: string) => remove.isPending && remove.variables === id;
+
   return (
-    <div>
-      <PageHeader
-        title="Staff Notices"
-        description="Private notices shown on staff dashboards — never on the public website."
-        actions={<Button onClick={() => setEditing('new')}>New notice</Button>}
-      />
-      <Card>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No notices" />
-        ) : (
-          <Table head={['Title', 'For', 'Visible', 'Created']}>
+    <div className="max-w-5xl">
+      <NoticesHero />
+      <NewNoticeButton onClick={() => setEditing('new')} />
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <NoticeSurface>
+          <EmptyState
+            icon={Megaphone}
+            title="No notices"
+            description="Create one to show it on staff dashboards."
+          />
+        </NoticeSurface>
+      ) : (
+        <>
+          <ul className="space-y-3.5 md:hidden" aria-label="Staff notices">
             {list.data.items.map((n) => (
-              <tr key={n.id}>
-                <td className="px-4 py-3 font-medium text-ink">{n.title}</td>
-                <td className="px-4 py-3 text-ink-muted">{n.audienceRoleCode ?? 'All staff'}</td>
-                <td className="px-4 py-3">
-                  {n.isLive ? (
-                    <Badge tone="green">Showing</Badge>
-                  ) : (
-                    <Badge tone="gray">Not showing</Badge>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-ink-muted">
-                  {formatDateTime(n.createdAt)} · {n.createdBy.fullName}
-                </td>
-                <RowActions
-                  onEdit={() => setEditing(n)}
-                  onDelete={async () => {
-                    if (
-                      await confirm({
-                        title: `Delete "${n.title}"?`,
-                        confirmLabel: 'Delete',
-                        tone: 'danger',
-                      })
-                    )
-                      void remove.mutate(n.id);
-                  }}
-                />
-              </tr>
+              <NoticeCard
+                key={n.id}
+                item={n}
+                audience={audience(n.audienceRoleCode)}
+                now={now}
+                onEdit={() => setEditing(n)}
+                onDelete={() => void askDelete(n)}
+                deleting={deleting(n.id)}
+              />
             ))}
-          </Table>
-        )}
-        {list.data && list.data.total > 0 && (
+          </ul>
+          <NoticeSurface className="hidden overflow-x-auto p-2 md:block">
+            <table className="min-w-full border-separate border-spacing-0 text-sm text-[#142447]">
+              <thead className="bg-[#F1E8FF]/70 text-left">
+                <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-semibold [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl">
+                  <th>Title</th>
+                  <th>For</th>
+                  <th>Visible</th>
+                  <th>Created</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="[&>tr:not(:last-child)>td]:border-b [&>tr:not(:last-child)>td]:border-[#EEF0F7]">
+                {list.data.items.map((n) => (
+                  <tr key={n.id} className="[&>td]:px-4 [&>td]:py-3">
+                    <td className="font-semibold">{n.title}</td>
+                    <td className="text-[#53617A]">{audience(n.audienceRoleCode)}</td>
+                    <td>
+                      <NoticeStatusBadge item={n} now={now} />
+                    </td>
+                    <td className="text-[#53617A]">
+                      {formatDateTime(n.createdAt)} · {n.createdBy.fullName}
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditing(n)}
+                        aria-label={`Edit ${n.title}`}
+                        className="!text-[#7138D4] hover:!bg-[#F1E8FF]"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void askDelete(n)}
+                        disabled={deleting(n.id)}
+                        aria-label={`Delete ${n.title}`}
+                        className="!text-[#DC2626] hover:!bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </NoticeSurface>
+        </>
+      )}
+      {list.data && list.data.total > 0 && (
+        <NoticeSurface className="mt-3.5 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
             onChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
+            nextClassName={NOTICE_NEXT}
           />
-        )}
-      </Card>
+        </NoticeSurface>
+      )}
       {editing && (
         <NoticeEditor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
