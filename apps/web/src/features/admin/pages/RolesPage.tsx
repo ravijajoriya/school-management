@@ -6,20 +6,10 @@ import {
   type PermissionItem,
   type RoleItem,
 } from '@school/shared';
-import { useMemo, useState } from 'react';
+import { Check, Crown, Info, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  Field,
-  Input,
-  Modal,
-  PageHeader,
-  PageSpinner,
-} from '@/components/ui';
+import { Alert, Button, Field, Input, Modal, PageSpinner } from '@/components/ui';
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
@@ -31,18 +21,22 @@ import {
   useSetRolePermissions,
 } from '../api';
 import { useConfirm } from '@/lib/dialogs';
-
-const MODULE_LABELS: Record<string, string> = {
-  users: 'Users',
-  access_control: 'Roles & permissions',
-  audit: 'Audit logs',
-};
+import { useMediaQuery } from '@/lib/use-media-query';
+import {
+  NewRoleButton,
+  PermissionModule,
+  RoleList,
+  RolesHero,
+  RolesSurface,
+} from '../components/RoleParts';
 
 export function RolesPage() {
   const roles = useRoles();
   const permissions = usePermissions();
   const [chosenId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const details = useRef<HTMLDivElement>(null);
   // Default to the first role until the user picks one (or after the chosen one is deleted).
   const selectedId = roles.data?.find((r) => r.id === chosenId)?.id ?? roles.data?.[0]?.id ?? null;
 
@@ -52,51 +46,33 @@ export function RolesPage() {
   }
 
   const selected = roles.data?.find((r) => r.id === selectedId) ?? null;
+  const pick = (id: string) => {
+    setSelectedId(id);
+    // On a phone the details sit below the list: bring them into view.
+    if (!wide)
+      requestAnimationFrame(() =>
+        details.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      );
+  };
 
   return (
-    <div>
-      <PageHeader
-        title="Roles & Permissions"
-        description="Roles group permissions. Users get the combined permissions of all their roles."
-        actions={
-          <PermissionGate permissions={[PERMISSIONS.ROLES_MANAGE]}>
-            <Button onClick={() => setCreating(true)}>New role</Button>
-          </PermissionGate>
-        }
-      />
-      <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-        <Card className="h-fit">
-          <ul className="divide-y divide-gray-100">
-            {roles.data?.map((role) => (
-              <li key={role.id}>
-                <button
-                  onClick={() => setSelectedId(role.id)}
-                  className={`w-full px-4 py-3 text-left transition-colors ${
-                    role.id === selectedId ? 'bg-brand-gold-light' : 'hover:bg-surface'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-ink">{role.name}</span>
-                    <span className="text-xs text-ink-muted">{role.userCount} users</span>
-                  </div>
-                  <div className="mt-1 flex gap-1">
-                    <Badge tone="gray">{role.code}</Badge>
-                    {role.isSystem && <Badge tone="navy">System</Badge>}
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        {selected && (
-          <RoleEditor
-            key={selected.id + selected.permissionCodes.join(',')}
-            role={selected}
-            permissions={permissions.data ?? []}
-            onDeleted={() => setSelectedId(null)}
-          />
-        )}
+    <div className="max-w-6xl">
+      <RolesHero />
+      <PermissionGate permissions={[PERMISSIONS.ROLES_MANAGE]}>
+        <NewRoleButton onClick={() => setCreating(true)} />
+      </PermissionGate>
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start [&>*]:min-w-0">
+        <RoleList roles={roles.data ?? []} selectedId={selectedId} onSelect={pick} />
+        <div ref={details} className="scroll-mt-4">
+          {selected && (
+            <RoleEditor
+              key={selected.id + selected.permissionCodes.join(',')}
+              role={selected}
+              permissions={permissions.data ?? []}
+              onDeleted={() => setSelectedId(null)}
+            />
+          )}
+        </div>
       </div>
 
       {creating && (
@@ -105,7 +81,7 @@ export function RolesPage() {
           onClose={() => setCreating(false)}
           onCreated={(role) => {
             setCreating(false);
-            setSelectedId(role.id);
+            pick(role.id);
           }}
         />
       )}
@@ -128,6 +104,7 @@ function RoleEditor({
   const deleteRole = useDeleteRole();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(role.permissionCodes));
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
 
   const editable = can(PERMISSIONS.ROLES_MANAGE) && !role.permissionsLocked;
   const dirty =
@@ -139,12 +116,20 @@ function RoleEditor({
     for (const p of permissions) map.set(p.module, [...(map.get(p.module) ?? []), p]);
     return [...map.entries()];
   }, [permissions]);
+  const allOpen = grouped.length > 0 && grouped.every(([m]) => open.has(m));
 
   const toggle = (code: string, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(code);
       else next.delete(code);
+      return next;
+    });
+  const toggleOpen = (m: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(m)) next.delete(m);
+      else next.add(m);
       return next;
     });
 
@@ -178,61 +163,111 @@ function RoleEditor({
     }
   };
 
+  const granted = role.permissionsLocked ? permissions.length : selected.size;
+
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 p-5">
-        <div>
-          <h2 className="text-lg font-semibold text-brand-navy">{role.name}</h2>
-          {role.description && <p className="mt-1 text-sm text-ink-muted">{role.description}</p>}
+    <RolesSurface>
+      <div className="p-3.5 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <h2 className="min-w-0 text-[21px] font-bold leading-tight text-[#182447] sm:text-2xl">
+            {role.name}
+          </h2>
+          {role.isSystem && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-[12.5px] font-semibold text-[#15803D]">
+              <Crown className="h-3.5 w-3.5" aria-hidden="true" /> System role
+            </span>
+          )}
         </div>
+        {role.description && (
+          <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#596579]">{role.description}</p>
+        )}
+        <p className="mt-1 font-mono text-[12.5px] text-[#596579]">{role.code}</p>
         {can(PERMISSIONS.ROLES_MANAGE) && !role.isSystem && (
-          <Button variant="secondary" size="sm" onClick={onDelete} loading={deleteRole.isPending}>
-            Delete role
-          </Button>
+          <button
+            type="button"
+            onClick={() => void onDelete()}
+            disabled={deleteRole.isPending}
+            className="mt-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-[14px] font-semibold text-red-600 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete role
+          </button>
         )}
-      </div>
-      <div className="space-y-6 p-5">
-        {message && <Alert tone={message.tone}>{message.text}</Alert>}
-        {role.permissionsLocked && (
-          <Alert tone="info">
-            The Administrator role always has every permission and cannot be changed.
-          </Alert>
-        )}
-        {grouped.map(([module, items]) => (
-          <fieldset key={module}>
-            <legend className="mb-2 text-sm font-semibold text-ink">
-              {MODULE_LABELS[module] ?? module}
-            </legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {items.map((p) => (
-                <Checkbox
-                  key={p.code}
-                  label={p.name}
-                  description={p.code}
-                  checked={role.permissionsLocked || selected.has(p.code)}
-                  disabled={!editable}
-                  onChange={(e) => toggle(p.code, e.target.checked)}
-                />
-              ))}
+
+        <div className="mt-3 space-y-3">
+          {message && (
+            <div role={message.tone === 'success' ? 'status' : undefined}>
+              <Alert tone={message.tone}>{message.text}</Alert>
             </div>
-          </fieldset>
-        ))}
+          )}
+          {role.permissionsLocked && (
+            <div className="flex items-start gap-3 rounded-2xl border border-[#CFE0FB] bg-[#EAF1FF]/80 p-3.5">
+              <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#2459D6]" aria-hidden="true" />
+              <p className="text-[14px] leading-relaxed text-[#1E3A8A]">
+                The Administrator role always has every permission and cannot be changed.
+              </p>
+            </div>
+          )}
+          {!editable && !role.permissionsLocked && (
+            <p className="text-[13px] text-[#596579]">
+              You can view this role's permissions but not change them.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EEF0F7] pt-4">
+          <h3 className="mr-auto text-[17px] font-bold text-[#182447]">Permissions</h3>
+          <span className="rounded-full bg-[#F1E8FF] px-3 py-1 text-[12.5px] font-semibold text-[#7138D4]">
+            {grouped.length} modules · {granted} of {permissions.length} granted
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen(allOpen ? new Set() : new Set(grouped.map(([m]) => m)))}
+            className="h-9 rounded-lg px-2 text-[13.5px] font-semibold text-[#7138D4] hover:bg-[#F1E8FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9254E8]"
+          >
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </button>
+        </div>
+        <div className="mt-3 space-y-2.5">
+          {grouped.map(([module, items]) => (
+            <PermissionModule
+              key={module}
+              module={module}
+              items={items}
+              granted={selected}
+              editable={editable}
+              locked={role.permissionsLocked}
+              open={open.has(module)}
+              onToggleOpen={() => toggleOpen(module)}
+              onToggle={toggle}
+            />
+          ))}
+        </div>
       </div>
       {editable && (
-        <div className="flex justify-end gap-2 border-t border-gray-200 px-5 py-3">
+        <div className="sticky -bottom-8 z-10 -mb-px grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2.5 rounded-b-[20px] border-t border-[#E4E7F2] bg-white/95 p-3 backdrop-blur sm:-bottom-6 sm:flex sm:justify-end sm:px-5">
           <Button
             variant="secondary"
-            disabled={!dirty}
+            disabled={!dirty || savePermissions.isPending}
             onClick={() => setSelected(new Set(role.permissionCodes))}
+            className="!h-11 !rounded-xl !border-[#D9C8F7] text-[15px] !font-semibold !text-[#182447]"
           >
             Discard
           </Button>
-          <Button disabled={!dirty} loading={savePermissions.isPending} onClick={onSave}>
-            Save permissions
+          <Button
+            disabled={!dirty}
+            loading={savePermissions.isPending}
+            onClick={() => void onSave()}
+            className="!h-11 !rounded-xl bg-gradient-to-r from-[#7138D4] to-[#9254E8] text-[15px] !font-semibold !text-white shadow-md !shadow-[#7138D4]/25 hover:from-[#6330BF] hover:to-[#8445DC] focus-visible:!ring-[#9254E8]"
+          >
+            {!savePermissions.isPending && (
+              <Check className="hidden h-5 w-5 min-[400px]:block" aria-hidden="true" />
+            )}
+            <span className="max-[379px]:hidden">Save permissions</span>
+            <span className="min-[380px]:hidden">Save</span>
           </Button>
         </div>
       )}
-    </Card>
+    </RolesSurface>
   );
 }
 
