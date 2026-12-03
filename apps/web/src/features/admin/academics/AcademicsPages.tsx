@@ -9,6 +9,7 @@ import {
   type SubjectType,
 } from '@school/shared';
 import {
+  BookOpen,
   CalendarDays,
   CircleCheck,
   Copy,
@@ -16,13 +17,13 @@ import {
   Layers,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Users,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -59,6 +60,7 @@ import { YearPicker } from '../components/YearPicker';
 import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 import { ClassCard } from './ClassParts';
+import { SubjectRow } from './SubjectParts';
 
 const YEAR_LOOK = {
   ACTIVE: {
@@ -793,45 +795,78 @@ function ClassSubjectsEditor({
 
 export function SubjectsPage() {
   const { can } = useAuth();
+  const manage = can(PERMISSIONS.ACADEMICS_MANAGE);
   const subjects = useSubjects();
+  const save = useSaveSubject();
   const [editing, setEditing] = useState<SubjectItem | 'new' | null>(null);
+  const [q, setQ] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const needle = q.trim().toLowerCase();
+  const list = (subjects.data ?? []).filter(
+    (s) => !needle || `${s.name} ${s.code ?? ''}`.toLowerCase().includes(needle),
+  );
+  const toggleActive = async (s: SubjectItem) => {
+    setError(null);
+    try {
+      await save.mutateAsync({ id: s.id, isActive: !s.isActive });
+    } catch (e) {
+      setError(errorMessages(e)[0]);
+    }
+  };
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={BookOpen}
         title="Subjects"
         description="The subject catalogue. Choose which subjects each class studies under Classes & Sections."
-        actions={
-          can(PERMISSIONS.ACADEMICS_MANAGE) && (
-            <Button onClick={() => setEditing('new')}>New subject</Button>
-          )
-        }
       />
-      <Card>
-        {subjects.isLoading ? (
-          <PageSpinner />
-        ) : !subjects.data?.length ? (
-          <EmptyState title="No subjects yet" />
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {subjects.data.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div>
-                  <p className="font-medium text-ink">
-                    {s.name} {s.code && <Badge tone="gray">{s.code}</Badge>}{' '}
-                    {!s.isActive && <Badge tone="gray">inactive</Badge>}
-                  </p>
-                  {s.description && <p className="text-xs text-ink-muted">{s.description}</p>}
-                </div>
-                {can(PERMISSIONS.ACADEMICS_MANAGE) && (
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>
-                    Edit
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+      <div className="mb-3 flex flex-col gap-2.5 sm:mb-4 sm:flex-row sm:gap-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search subjects…"
+            aria-label="Search subjects"
+            className="!pl-10"
+          />
+        </div>
+        {manage && (
+          <Button onClick={() => setEditing('new')} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New subject
+          </Button>
         )}
-      </Card>
+      </div>
+      {error && (
+        <div className="mb-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {subjects.isLoading ? (
+        <PageSpinner />
+      ) : !list.length ? (
+        <Card>
+          <EmptyState
+            icon={BookOpen}
+            title={subjects.data?.length ? 'No subject matches your search' : 'No subjects yet'}
+          />
+        </Card>
+      ) : (
+        <ul className="space-y-2" aria-label="Subjects">
+          {list.map((s) => (
+            <SubjectRow
+              key={s.id}
+              subject={s}
+              onEdit={manage ? () => setEditing(s) : undefined}
+              onToggleActive={manage ? () => toggleActive(s) : undefined}
+            />
+          ))}
+        </ul>
+      )}
       {editing && (
         <SubjectEditor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
