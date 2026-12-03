@@ -447,19 +447,17 @@ export function ClassesSectionsPage() {
   const roll = useAssignRollNumbers();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const readOnly = !manage || year?.status === 'CLOSED';
-  // Classes the user has opened; until they touch any, the first class with sections is open.
-  const [opened, setOpened] = useState<Set<string> | null>(null);
-  const firstWithSections = structure.data?.find((c) => c.sections.length)?.class.id;
-  const isOpen = (id: string) => (opened ? opened.has(id) : id === firstWithSections);
+  // Classes the user has opened (all start closed).
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const isOpen = (id: string) => opened.has(id);
   const toggle = (id: string) =>
     setOpened((prev) => {
-      const next = new Set(prev ?? (firstWithSections ? [firstWithSections] : []));
+      const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  const openClass = (id: string) =>
-    setOpened((prev) => new Set([...(prev ?? (firstWithSections ? [firstWithSections] : [])), id]));
+  const openClass = (id: string) => setOpened((prev) => new Set([...prev, id]));
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMessage(null);
