@@ -31,7 +31,6 @@ import {
 import { useRef, useState, type FormEvent } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -66,7 +65,10 @@ import {
 import { usePagination } from '@/lib/use-pagination';
 import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
+import { IconSelect } from '@/components/common/ListParts';
 import { AnnouncementCard } from './AnnouncementParts';
+import { EventCard, EventStatusBadge, EventsHero, NewEventButton } from './EventParts';
+import { endLabel } from './event-time';
 import {
   NewNoticeButton,
   NoticeCard,
@@ -77,46 +79,6 @@ import {
 
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
-
-const STATUS_TONE = {
-  DRAFT: 'gray',
-  PUBLISHED: 'green',
-  ARCHIVED: 'gray',
-  CANCELLED: 'red',
-} as const;
-
-function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="min-w-full text-sm">
-        <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-          <tr>
-            {head.map((h) => (
-              <th key={h} className="px-4 py-3 font-medium">
-                {h}
-              </th>
-            ))}
-            <th className="px-4 py-3" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
-  return (
-    <td className="whitespace-nowrap px-4 py-3 text-right">
-      <Button size="sm" variant="ghost" onClick={onEdit} aria-label="Edit">
-        <Pencil className="h-4 w-4" />
-      </Button>
-      <Button size="sm" variant="ghost" onClick={onDelete} aria-label="Delete">
-        <Trash2 className="h-4 w-4" />
-      </Button>
-    </td>
-  );
-}
 
 /** Shared state for "field: message" server errors in the small editors below. */
 function useServerErrors() {
@@ -468,62 +430,120 @@ export function EventsAdminPage() {
   const list = useEvents({ when: when || undefined, page, pageSize });
   const remove = useDeleteEvent();
   const [editing, setEditing] = useState<EventItem | 'new' | null>(null);
+  const askDelete = async (ev: EventItem) => {
+    if (await confirm({ title: `Delete "${ev.title}"?`, confirmLabel: 'Delete', tone: 'danger' }))
+      void remove.mutate(ev.id);
+  };
+  const deleting = (id: string) => remove.isPending && remove.variables === id;
   return (
-    <div>
-      <PageHeader
-        title="Events"
-        description="School events shown on the home page and the Events page."
-        actions={<Button onClick={() => setEditing('new')}>New event</Button>}
-      />
-      <Card>
-        <div className="flex gap-3 border-b border-gray-200 p-4">
-          <Select
-            className="max-w-[180px]"
-            value={when}
-            onChange={(e) => {
-              setWhen(e.target.value as typeof when);
-              setPage(1);
-            }}
-            aria-label="Filter by time"
-          >
-            <option value="upcoming">Upcoming</option>
-            <option value="past">Past</option>
-            <option value="">All</option>
-          </Select>
-        </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No events" />
-        ) : (
-          <Table head={['Event', 'When', 'Venue', 'Status']}>
+    <div className="max-w-5xl">
+      <EventsHero />
+      <NewEventButton onClick={() => setEditing('new')} />
+      <IconSelect
+        value={when}
+        onChange={(e) => {
+          setWhen(e.target.value as typeof when);
+          setPage(1);
+        }}
+        aria-label="Filter by time"
+        className="mb-3 sm:mb-4 sm:max-w-xs [&_select]:!h-12 [&_select]:!rounded-2xl [&_select]:!border-[#E4E7F2] [&_select]:!pl-4 [&_select]:!text-[16px] [&_select]:!text-[#182447] [&_select]:shadow-[0_6px_20px_-12px_rgba(113,56,212,0.25)] [&_select]:focus:!border-[#9254E8] [&_select]:focus:!ring-[#9254E8]/30"
+      >
+        <option value="upcoming">Upcoming</option>
+        <option value="past">Past</option>
+        <option value="">All events</option>
+      </IconSelect>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <NoticeSurface>
+          <EmptyState
+            icon={CalendarDays}
+            title="No events"
+            description={
+              when === 'upcoming'
+                ? 'Nothing coming up. Add an event to show it on the website.'
+                : when === 'past'
+                  ? 'No past events yet.'
+                  : undefined
+            }
+          />
+        </NoticeSurface>
+      ) : (
+        <>
+          <ul className="space-y-3.5 md:hidden" aria-label="Events">
             {list.data.items.map((ev) => (
-              <tr key={ev.id}>
-                <td className="px-4 py-3 font-medium text-ink">{ev.title}</td>
-                <td className="px-4 py-3 text-ink-muted">{formatDateTime(ev.startsAt)}</td>
-                <td className="px-4 py-3 text-ink-muted">{ev.venue ?? '—'}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={STATUS_TONE[ev.status]}>{ev.status.toLowerCase()}</Badge>
-                </td>
-                <RowActions
-                  onEdit={() => setEditing(ev)}
-                  onDelete={async () => {
-                    if (
-                      await confirm({
-                        title: `Delete "${ev.title}"?`,
-                        confirmLabel: 'Delete',
-                        tone: 'danger',
-                      })
-                    )
-                      void remove.mutate(ev.id);
-                  }}
-                />
-              </tr>
+              <EventCard
+                key={ev.id}
+                item={ev}
+                onEdit={() => setEditing(ev)}
+                onDelete={() => void askDelete(ev)}
+                deleting={deleting(ev.id)}
+              />
             ))}
-          </Table>
-        )}
-        {list.data && list.data.total > 0 && (
+          </ul>
+          <NoticeSurface className="hidden overflow-x-auto p-2 md:block">
+            <table className="min-w-full border-separate border-spacing-0 text-sm text-[#182447]">
+              <thead className="bg-[#F1E8FF]/70 text-left">
+                <tr className="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-semibold [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl">
+                  <th>Event</th>
+                  <th>When</th>
+                  <th>Venue</th>
+                  <th>Status</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="[&>tr:not(:last-child)>td]:border-b [&>tr:not(:last-child)>td]:border-[#EEF0F7]">
+                {list.data.items.map((ev) => (
+                  <tr key={ev.id} className="[&>td]:px-4 [&>td]:py-3">
+                    <td className="font-semibold">{ev.title}</td>
+                    <td className="text-[#596579]">
+                      {formatDateTime(ev.startsAt)}
+                      {ev.endsAt && (
+                        <span className="block text-xs">
+                          until {endLabel(ev.startsAt, ev.endsAt)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-[#596579]">{ev.venue ?? '—'}</td>
+                    <td>
+                      <EventStatusBadge status={ev.status} />
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditing(ev)}
+                        aria-label={`Edit ${ev.title}`}
+                        className="!text-[#7138D4] hover:!bg-[#F1E8FF]"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void askDelete(ev)}
+                        disabled={deleting(ev.id)}
+                        aria-label={`Delete ${ev.title}`}
+                        className="!text-red-600 hover:!bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </NoticeSurface>
+        </>
+      )}
+      {list.data && list.data.total > 0 && (
+        <NoticeSurface className="mt-3.5 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
@@ -531,8 +551,8 @@ export function EventsAdminPage() {
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </NoticeSurface>
+      )}
       {editing && (
         <EventEditor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
