@@ -16,10 +16,11 @@ import {
   CalendarDays,
   CalendarX2,
   CircleCheck,
-  EyeOff,
   FileText,
   Filter,
+  Image as ImageIcon,
   Info,
+  Layers,
   Megaphone,
   Pencil,
   PencilLine,
@@ -38,7 +39,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
@@ -67,6 +67,7 @@ import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
 import { IconSelect } from '@/components/common/ListParts';
 import { AnnouncementCard } from './AnnouncementParts';
+import { MEDIA_CARD, MediaCard, MediaIntro } from './MediaParts';
 import { EventCard, EventStatusBadge, EventsHero, NewEventButton } from './EventParts';
 import { endLabel } from './event-time';
 import {
@@ -902,6 +903,7 @@ function NoticeEditor({ item, onClose }: { item: NoticeItem | null; onClose: () 
 // --- Media library -----------------------------------------------------------------------------------
 
 export function MediaLibraryPage() {
+  const confirm = useConfirm();
   const [category, setCategory] = useState<MediaCategory | ''>('');
   const [uploadCategory, setUploadCategory] = useState<MediaCategory>('CAMPUS');
   const { page, pageSize, setPage, setPageSize, pageSizeOptions } = usePagination({
@@ -911,14 +913,34 @@ export function MediaLibraryPage() {
   });
   const media = useMedia({ category: category || undefined, page, pageSize });
   const upload = useUploadMedia();
+  const update = useUpdateMedia();
+  const remove = useDeleteMedia();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<MediaItem | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulk, setBulk] = useState<string | null>(null);
+
+  const items = media.data?.items ?? [];
+  const chosen = items.filter((m) => selected.has(m.id));
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const changePage = (p: number) => {
+    setSelected(new Set());
+    setPage(p);
+  };
 
   const onFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     const failed: string[] = [];
+    setNotice(null);
     for (const [i, file] of Array.from(files).entries()) {
       setProgress(`Uploading ${i + 1} of ${files.length}…`);
       try {
@@ -929,30 +951,75 @@ export function MediaLibraryPage() {
     }
     setProgress(null);
     setErrors(failed);
+    const done = files.length - failed.length;
+    if (done) setNotice(`Uploaded ${done} photo${done === 1 ? '' : 's'}.`);
+  };
+
+  /** Runs one change per photo (the existing single-photo API) and reports what failed. */
+  const runBulk = async (
+    list: MediaItem[],
+    verb: string,
+    act: (m: MediaItem) => Promise<unknown>,
+  ) => {
+    const failed: string[] = [];
+    setNotice(null);
+    setErrors([]);
+    for (const [i, m] of list.entries()) {
+      setBulk(`${verb} ${i + 1} of ${list.length}…`);
+      try {
+        await act(m);
+      } catch (e) {
+        failed.push(`${m.title ?? 'Untitled'}: ${errorMessages(e)[0]}`);
+      }
+    }
+    setBulk(null);
+    setSelected(new Set());
+    setErrors(failed);
+    const done = list.length - failed.length;
+    if (done) setNotice(`${verb.replace(/ing$/, 'ed')} ${done} photo${done === 1 ? '' : 's'}.`);
+  };
+  const deleteOne = async (m: MediaItem) => {
+    if (
+      await confirm({
+        title: 'Delete this image permanently?',
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      })
+    )
+      await runBulk([m], 'Deleting', (x) => remove.mutateAsync(x.id));
+  };
+  const deleteChosen = async () => {
+    if (
+      await confirm({
+        title: `Delete ${chosen.length} image${chosen.length === 1 ? '' : 's'} permanently?`,
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      })
+    )
+      await runBulk(chosen, 'Deleting', (x) => remove.mutateAsync(x.id));
   };
 
   return (
-    <div>
-      <PageHeader
-        title="Media Library"
-        description="Photos for the gallery, banners and website pages. JPEG, PNG or WebP, up to 5 MB each."
-      />
-      <Card className="mb-6 p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Upload into category" htmlFor="up-cat">
-            <Select
-              id="up-cat"
-              value={uploadCategory}
-              onChange={(e) => setUploadCategory(e.target.value as MediaCategory)}
-              className="max-w-[200px]"
-            >
-              {MEDIA_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {MEDIA_CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+    <div className="max-w-6xl">
+      <MediaIntro />
+
+      <div className={`mb-3 p-3.5 sm:mb-4 sm:p-4 ${MEDIA_CARD}`}>
+        <label htmlFor="up-cat" className="mb-1.5 block text-[15px] font-semibold text-[#202B3C]">
+          Upload into category
+        </label>
+        <div className="grid gap-2.5 min-[380px]:grid-cols-[minmax(0,1fr)_auto] sm:max-w-xl">
+          <IconSelect
+            id="up-cat"
+            value={uploadCategory}
+            onChange={(e) => setUploadCategory(e.target.value as MediaCategory)}
+            className="[&_select]:!h-12 [&_select]:!rounded-xl [&_select]:!border-[#E5E9F0] [&_select]:!pl-3.5 [&_select]:!text-[16px] [&_select]:!text-[#202B3C]"
+          >
+            {MEDIA_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {MEDIA_CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </IconSelect>
           <input
             ref={input}
             type="file"
@@ -964,11 +1031,17 @@ export function MediaLibraryPage() {
               e.target.value = '';
             }}
           />
-          <Button onClick={() => input.current?.click()} loading={!!progress}>
-            <Upload className="h-4 w-4" aria-hidden="true" /> {progress ?? 'Upload photos'}
+          <Button
+            onClick={() => input.current?.click()}
+            loading={!!progress}
+            className="!h-12 !rounded-xl !bg-[#142B50] !px-5 text-[15.5px] !font-semibold hover:!bg-[#1d3a6a]"
+          >
+            {!progress && <Upload className="h-5 w-5" aria-hidden="true" />}{' '}
+            {progress ?? 'Upload photos'}
           </Button>
         </div>
-        <p className="mt-2 text-xs text-ink-muted">
+        <p className="mt-3 flex items-start gap-2.5 rounded-xl bg-[#F1EEFD] px-3 py-2.5 text-[13.5px] leading-snug text-[#4B4F72]">
+          <ImageIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#8874E8]" aria-hidden="true" />
           Academic, Sports, Events, Activities and Campus photos appear in the public gallery.
         </p>
         {errors.length > 0 && (
@@ -980,75 +1053,146 @@ export function MediaLibraryPage() {
             </Alert>
           </div>
         )}
-      </Card>
+        {notice && (
+          <div className="mt-3" role="status">
+            <Alert tone="success">{notice}</Alert>
+          </div>
+        )}
+      </div>
 
-      <Card>
-        <div className="border-b border-gray-200 p-4">
-          <Select
-            className="max-w-[200px]"
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value as MediaCategory | '');
-              setPage(1);
-            }}
-            aria-label="Filter by category"
+      <div className={`mb-3 p-2.5 sm:mb-4 sm:p-3 ${MEDIA_CARD}`}>
+        <IconSelect
+          icon={Layers}
+          value={category}
+          onChange={(e) => {
+            setCategory(e.target.value as MediaCategory | '');
+            changePage(1);
+          }}
+          aria-label="Filter by category"
+          className="sm:max-w-sm [&>span]:!left-3.5 [&>span_svg]:!h-5 [&>span_svg]:!w-5 [&_select]:!h-12 [&_select]:!rounded-xl [&_select]:!border-[#E5E9F0] [&_select]:!pl-11 [&_select]:!text-[16px] [&_select]:!font-medium [&_select]:!text-[#202B3C]"
+        >
+          <option value="">All categories</option>
+          {MEDIA_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {MEDIA_CATEGORY_LABELS[c]}
+            </option>
+          ))}
+        </IconSelect>
+      </div>
+
+      {media.isLoading ? (
+        <PageSpinner />
+      ) : media.isError ? (
+        <Alert>{errorMessages(media.error)[0]}</Alert>
+      ) : !items.length ? (
+        <div className={MEDIA_CARD}>
+          <EmptyState
+            icon={ImageIcon}
+            title="No images yet"
+            description={
+              category ? 'No photos in this category.' : 'Upload photos to use them on the website.'
+            }
+          />
+        </div>
+      ) : (
+        <div className="rounded-[20px] bg-white/60 p-2 sm:p-3">
+          <div className="mb-2 flex items-center justify-between gap-2 px-1">
+            <p className="text-[13px] text-[#647084]">
+              {selected.size
+                ? `${selected.size} selected`
+                : 'Tap a photo to edit it, or tick photos to act on several.'}
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                setSelected(
+                  chosen.length === items.length ? new Set() : new Set(items.map((m) => m.id)),
+                )
+              }
+              className="h-9 shrink-0 rounded-lg px-2 text-[13.5px] font-semibold text-[#8874E8] hover:bg-[#F1EEFD]"
+            >
+              {chosen.length === items.length ? 'Clear selection' : 'Select all'}
+            </button>
+          </div>
+          <ul
+            className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            aria-label="Photos"
           >
-            <option value="">All categories</option>
+            {items.map((m) => (
+              <MediaCard
+                key={m.id}
+                item={m}
+                selected={selected.has(m.id)}
+                onToggleSelect={() => toggle(m.id)}
+                onOpen={() => setEditing(m)}
+                onToggleVisibility={() =>
+                  void runBulk([m], 'Updating', (x) =>
+                    update.mutateAsync({ id: x.id, isPublic: !x.isPublic }),
+                  )
+                }
+                onDelete={() => void deleteOne(m)}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {chosen.length > 0 && (
+        <div className="sticky -bottom-8 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E9F0] bg-white/95 p-2.5 shadow-lg backdrop-blur sm:-bottom-6">
+          <span className="mr-auto pl-1 text-[14px] font-semibold text-[#202B3C]">
+            {bulk ?? `${chosen.length} selected`}
+          </span>
+          <label className="sr-only" htmlFor="bulk-move">
+            Move selected to
+          </label>
+          <select
+            id="bulk-move"
+            value=""
+            disabled={!!bulk}
+            onChange={(e) => {
+              const to = e.target.value as MediaCategory;
+              if (to)
+                void runBulk(chosen, 'Moving', (x) =>
+                  update.mutateAsync({ id: x.id, category: to }),
+                );
+            }}
+            className="h-11 rounded-xl border border-[#E5E9F0] bg-white px-3 text-base text-[#202B3C] sm:text-sm"
+          >
+            <option value="">Move to…</option>
             {MEDIA_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {MEDIA_CATEGORY_LABELS[c]}
               </option>
             ))}
-          </Select>
+          </select>
+          <Button
+            variant="danger"
+            disabled={!!bulk}
+            onClick={() => void deleteChosen()}
+            className="!h-11 !rounded-xl"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+          </Button>
         </div>
-        {media.isLoading ? (
-          <PageSpinner />
-        ) : !media.data?.items.length ? (
-          <EmptyState
-            title="No images yet"
-            description="Upload photos to use them on the website."
-          />
-        ) : (
-          <ul className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {media.data.items.map((m) => (
-              <li key={m.id} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-                <button onClick={() => setEditing(m)} className="block w-full text-left">
-                  {m.isPublic ? (
-                    <img
-                      src={m.url}
-                      alt={m.altText ?? m.title ?? ''}
-                      loading="lazy"
-                      className="aspect-square w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex aspect-square w-full flex-col items-center justify-center gap-1 bg-surface text-ink-muted">
-                      <EyeOff className="h-6 w-6" aria-hidden="true" />
-                      <span className="text-xs">Hidden</span>
-                    </div>
-                  )}
-                  <div className="p-2">
-                    <p className="truncate text-xs font-medium text-ink">{m.title ?? 'Untitled'}</p>
-                    <p className="text-[11px] text-ink-muted">
-                      {MEDIA_CATEGORY_LABELS[m.category]} · {formatBytes(m.fileSizeBytes)}
-                    </p>
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {media.data && media.data.total > 0 && (
+      )}
+
+      {media.data && media.data.total > 0 && (
+        <div className={`mt-3 sm:mt-4 ${MEDIA_CARD}`}>
           <Pagination
+            className="py-3.5"
             page={media.data.page}
             totalPages={media.data.totalPages}
             total={media.data.total}
-            onChange={setPage}
+            onChange={changePage}
             pageSize={pageSize}
-            onPageSizeChange={setPageSize}
+            onPageSizeChange={(n) => {
+              setSelected(new Set());
+              setPageSize(n);
+            }}
             pageSizeOptions={pageSizeOptions}
           />
-        )}
-      </Card>
+        </div>
+      )}
       {editing && <MediaEditor item={editing} onClose={() => setEditing(null)} />}
     </div>
   );
