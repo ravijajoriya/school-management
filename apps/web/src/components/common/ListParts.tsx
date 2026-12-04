@@ -207,11 +207,17 @@ export function RowMenu({
   label,
   items,
   boxed = false,
+  horizontal = false,
+  large = false,
 }: {
   label: string;
   items: RowMenuItem[];
+  /** A 44px vertical ⋮ (touch-sized, for cards on phones). */
+  large?: boolean;
   /** A bordered square button with a horizontal ⋯ (card footers). */
   boxed?: boolean;
+  /** A plain horizontal ⋯ (table rows). */
+  horizontal?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -242,15 +248,17 @@ export function RowMenu({
           setOpen((o) => !o);
         }}
         className={
-          boxed
-            ? 'flex h-10 w-11 items-center justify-center rounded-lg border border-gray-300 bg-white text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy'
-            : 'flex h-8 w-5 items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100'
+          large
+            ? 'flex h-11 w-11 items-center justify-center rounded-xl text-ink transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9254E8]'
+            : boxed
+              ? 'flex h-10 w-11 items-center justify-center rounded-lg border border-gray-300 bg-white text-ink shadow-sm transition-colors hover:border-brand-navy/40 hover:text-brand-navy'
+              : `flex h-8 ${horizontal ? 'w-8' : 'w-5'} items-center justify-center rounded-lg text-ink transition-colors hover:bg-gray-100`
         }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
       >
-        {boxed ? (
+        {boxed || horizontal ? (
           <Ellipsis className="h-5 w-5" aria-hidden="true" />
         ) : (
           <EllipsisVertical className="h-5 w-5" aria-hidden="true" />
@@ -260,7 +268,7 @@ export function RowMenu({
         <div
           role="menu"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute right-0 z-20 w-48 ${boxed ? 'top-11' : 'top-9'} animate-slide-down overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl shadow-brand-navy/10`}
+          className={`absolute right-0 z-20 w-48 ${boxed || large ? 'top-11' : 'top-9'} animate-slide-down overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl shadow-brand-navy/10`}
         >
           {items.map(({ label: text, icon: Icon, to, href, onSelect, danger }) => {
             const cls = `${itemClass} ${danger ? 'text-red-700 hover:bg-red-50' : ''}`;

@@ -478,6 +478,7 @@ export function Pagination({
   onPageSizeChange,
   pageSizeOptions = [2, 10, 20, 50, 100],
   className,
+  nextClassName,
 }: {
   page: number;
   totalPages: number;
@@ -489,6 +490,8 @@ export function Pagination({
   pageSizeOptions?: readonly number[];
   /** Replaces the default top border (e.g. when the pagination sits in its own card). */
   className?: string;
+  /** Extra classes for the Next button (e.g. a page's accent colour). */
+  nextClassName?: string;
 }) {
   const sizeId = useId();
   const size = pageSize ?? (totalPages > 0 ? Math.ceil(total / totalPages) : total);
@@ -549,7 +552,7 @@ export function Pagination({
           <strong className="font-semibold text-ink">{last}</strong>
         </span>
         <Button
-          className={navButton}
+          className={cx(navButton, nextClassName)}
           disabled={page >= totalPages}
           onClick={() => onChange(page + 1)}
         >

@@ -24,9 +24,7 @@ const noSidewaysScroll = async (page: Page) =>
 test.describe('Admin panel on a phone (iPhone 16)', () => {
   test.beforeEach(() => resetDatabase());
 
-  test('menu drawer, lists that scroll sideways, bottom-sheet dialogs and 16px fields', async ({
-    page,
-  }) => {
+  test('menu drawer, card lists, bottom-sheet dialogs and 16px fields', async ({ page }) => {
     await signIn(page);
     const nav = page.getByRole('navigation', { name: /Portal navigation$/ });
     const menu = page.getByRole('button', { name: 'Open menu' });
@@ -48,23 +46,35 @@ test.describe('Admin panel on a phone (iPhone 16)', () => {
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
 
-    // Lists keep their columns and scroll sideways inside their box; the page itself doesn't.
-    const table = page.locator('main table').first();
-    await expect(table.locator('thead')).toBeVisible();
-    await expect(table.getByRole('row', { name: new RegExp(ACCOUNTS.admin.email) })).toBeVisible();
-    const box = table.locator('..');
-    const scroll = await box.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-    expect(scroll.scroll).toBeGreaterThan(scroll.client);
+    // Users are cards on a phone: name, status, contact and roles, with the actions menu.
+    const users = page.getByRole('list', { name: 'Users' });
+    const admin = users.getByRole('listitem').filter({ hasText: ACCOUNTS.admin.email });
+    await expect(admin).toBeVisible();
+    await expect(admin.getByRole('heading', { name: ACCOUNTS.admin.fullName })).toBeVisible();
+    await expect(admin).toContainText('Active');
+    await expect(page.locator('main table').first()).toBeHidden();
     await noSidewaysScroll(page);
-    // Swiping the list keeps the first column (name) and the filters in view.
-    await box.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-    await expect(table.locator('tbody tr td').first()).toBeInViewport();
-    await expect(
-      page
-        .getByRole('searchbox')
-        .or(page.getByPlaceholder(/Search/))
-        .first(),
-    ).toBeInViewport();
+
+    // Audit entries are cards too, with a read-only details sheet and filters applied on demand.
+    await navTo(page, 'Audit Logs');
+    await expect(page).toHaveURL(/\/admin\/audit-logs$/);
+    const entries = page.getByRole('list', { name: 'Audit entries' });
+    const first = entries.getByRole('listitem').first();
+    await expect(first).toContainText(ACCOUNTS.admin.fullName);
+    await expect(page.locator('main table').first()).toBeHidden();
+    await noSidewaysScroll(page);
+    await first.getByRole('button', { name: 'Details' }).click();
+    const details = page.getByRole('dialog', { name: 'Audit entry' });
+    await expect(details).toContainText('Read-only');
+    await details.getByRole('button', { name: 'Close' }).last().click();
+    await expect(details).toBeHidden();
+    await page.getByLabel('Action').fill('login');
+    await page.getByRole('button', { name: 'Apply Filters' }).click();
+    await expect(entries.getByRole('listitem').first()).toContainText('Signed in');
+    await noSidewaysScroll(page);
+
+    await navTo(page, 'Users');
+    await expect(page).toHaveURL(/\/admin\/users$/);
 
     // Dialogs open as bottom sheets that fit the screen; fields use 16px text (no iOS zoom).
     await page.getByRole('button', { name: 'Add user' }).click();

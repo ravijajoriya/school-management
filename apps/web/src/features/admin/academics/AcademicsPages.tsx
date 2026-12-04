@@ -7,21 +7,24 @@ import {
   type SectionItem,
   type SubjectItem,
   type SubjectType,
+  type TeacherAssignmentItem,
 } from '@school/shared';
 import {
+  BookOpen,
   CalendarDays,
   CircleCheck,
   Copy,
   GraduationCap,
+  Layers,
   Pencil,
   Plus,
-  Trash2,
+  Presentation,
+  Search,
   Users,
 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -29,7 +32,6 @@ import {
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Select,
 } from '@/components/ui';
@@ -57,6 +59,9 @@ import {
 import { YearPicker } from '../components/YearPicker';
 import { useConfirm } from '@/lib/dialogs';
 import { OpsPageHeader } from '@/features/operations/components/OpsParts';
+import { ClassCard } from './ClassParts';
+import { SubjectRow } from './SubjectParts';
+import { ClassAssignmentsCard } from './AssignmentParts';
 
 const YEAR_LOOK = {
   ACTIVE: {
@@ -445,6 +450,17 @@ export function ClassesSectionsPage() {
   const roll = useAssignRollNumbers();
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const readOnly = !manage || year?.status === 'CLOSED';
+  // Classes the user has opened (all start closed).
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const isOpen = (id: string) => opened.has(id);
+  const toggle = (id: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const openClass = (id: string) => setOpened((prev) => new Set([...prev, id]));
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMessage(null);
@@ -459,140 +475,90 @@ export function ClassesSectionsPage() {
   if (years.isLoading) return <PageSpinner />;
   if (!years.data?.length) return <NoYears />;
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-5xl">
+      <OpsPageHeader
+        icon={Layers}
         title="Classes & Sections"
         description="Sections, rooms, capacity, class teachers and subjects for each class."
-        actions={<YearPicker yearId={yearId} onChange={setYearId} years={years.data} />}
+        actions={
+          <div className="relative w-full max-w-xs">
+            <CalendarDays
+              className="pointer-events-none absolute left-3 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-ink"
+              aria-hidden="true"
+            />
+            <YearPicker
+              yearId={yearId}
+              onChange={setYearId}
+              years={years.data}
+              className="w-full !pl-10"
+            />
+          </div>
+        }
       />
       {year?.status === 'CLOSED' && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert tone="info">{year.name} is closed — read only.</Alert>
         </div>
       )}
       {message && (
-        <div className="mb-4">
+        <div className="mb-3">
           <Alert tone={message.tone}>{message.text}</Alert>
         </div>
       )}
       {structure.isLoading ? (
         <PageSpinner />
       ) : (
-        <div className="space-y-4">
+        <ul className="space-y-3" aria-label="Classes">
           {structure.data?.map((c) => (
-            <Card key={c.class.id} className="p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-brand-navy">{c.class.name}</h2>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Subjects:{' '}
-                    {c.subjects.length
-                      ? c.subjects.map((s) => s.subject.name).join(', ')
-                      : 'none set'}
-                  </p>
-                </div>
-                {!readOnly && (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setSubjectsFor(c)}
-                      aria-label={`Subjects for ${c.class.name}`}
-                    >
-                      Subjects
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => setEditing({ cls: c, section: null })}
-                      aria-label={`Add section to ${c.class.name}`}
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" /> Section
-                    </Button>
-                  </div>
-                )}
-              </div>
-              {c.sections.length > 0 && (
-                <table className="mt-3 w-full text-sm">
-                  <thead className="text-left text-xs uppercase text-ink-muted">
-                    <tr>
-                      <th className="py-2 font-medium">Section</th>
-                      <th className="py-2 font-medium">Class teacher</th>
-                      <th className="py-2 font-medium">Room</th>
-                      <th className="py-2 font-medium">Students</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {c.sections.map((s) => (
-                      <tr key={s.id}>
-                        <td className="py-2 font-medium text-ink">
-                          {s.name} {!s.isActive && <Badge tone="gray">inactive</Badge>}
-                        </td>
-                        <td className="py-2 text-ink-muted">{s.classTeacher?.fullName ?? '—'}</td>
-                        <td className="py-2 text-ink-muted">{s.roomLabel ?? '—'}</td>
-                        <td className="py-2 text-ink-muted">
-                          {s.studentCount}
-                          {s.capacity ? ` / ${s.capacity}` : ''}
-                        </td>
-                        <td className="whitespace-nowrap py-2 text-right">
-                          {!readOnly && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={!s.studentCount}
-                                onClick={async () => {
-                                  if (
-                                    await confirm({
-                                      title: `Number ${s.studentCount} students of ${c.class.name} ${s.name} alphabetically?`,
-                                      message: `Existing roll numbers will be replaced.`,
-                                      confirmLabel: 'Assign roll numbers',
-                                    })
-                                  )
-                                    void run(
-                                      () => roll.mutateAsync({ sectionId: s.id, order: 'NAME' }),
-                                      `Roll numbers assigned for ${c.class.name} ${s.name}.`,
-                                    );
-                                }}
-                              >
-                                Roll numbers
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setEditing({ cls: c, section: s })}
-                                aria-label={`Edit section ${s.name}`}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={async () => {
-                                  if (
-                                    await confirm({
-                                      title: `Delete ${c.class.name} ${s.name}?`,
-                                      confirmLabel: 'Delete',
-                                      tone: 'danger',
-                                    })
-                                  )
-                                    void run(() => del.mutateAsync(s.id), 'Section deleted.');
-                                }}
-                                aria-label={`Delete section ${s.name}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Card>
+            <ClassCard
+              key={c.class.id}
+              cls={c}
+              open={isOpen(c.class.id)}
+              onToggle={() => toggle(c.class.id)}
+              onSubjects={readOnly ? undefined : () => setSubjectsFor(c)}
+              onAddSection={
+                readOnly
+                  ? undefined
+                  : () => {
+                      openClass(c.class.id);
+                      setEditing({ cls: c, section: null });
+                    }
+              }
+              onEditSection={readOnly ? undefined : (s) => setEditing({ cls: c, section: s })}
+              onDeleteSection={
+                readOnly
+                  ? undefined
+                  : async (s) => {
+                      if (
+                        await confirm({
+                          title: `Delete ${c.class.name} ${s.name}?`,
+                          confirmLabel: 'Delete',
+                          tone: 'danger',
+                        })
+                      )
+                        void run(() => del.mutateAsync(s.id), 'Section deleted.');
+                    }
+              }
+              onRollNumbers={
+                readOnly
+                  ? undefined
+                  : async (s) => {
+                      if (
+                        await confirm({
+                          title: `Number ${s.studentCount} students of ${c.class.name} ${s.name} alphabetically?`,
+                          message: `Existing roll numbers will be replaced.`,
+                          confirmLabel: 'Assign roll numbers',
+                        })
+                      )
+                        void run(
+                          () => roll.mutateAsync({ sectionId: s.id, order: 'NAME' }),
+                          `Roll numbers assigned for ${c.class.name} ${s.name}.`,
+                        );
+                    }
+              }
+            />
           ))}
-        </div>
+        </ul>
       )}
       {editing && (
         <SectionEditor
@@ -830,45 +796,78 @@ function ClassSubjectsEditor({
 
 export function SubjectsPage() {
   const { can } = useAuth();
+  const manage = can(PERMISSIONS.ACADEMICS_MANAGE);
   const subjects = useSubjects();
+  const save = useSaveSubject();
   const [editing, setEditing] = useState<SubjectItem | 'new' | null>(null);
+  const [q, setQ] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const needle = q.trim().toLowerCase();
+  const list = (subjects.data ?? []).filter(
+    (s) => !needle || `${s.name} ${s.code ?? ''}`.toLowerCase().includes(needle),
+  );
+  const toggleActive = async (s: SubjectItem) => {
+    setError(null);
+    try {
+      await save.mutateAsync({ id: s.id, isActive: !s.isActive });
+    } catch (e) {
+      setError(errorMessages(e)[0]);
+    }
+  };
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={BookOpen}
         title="Subjects"
         description="The subject catalogue. Choose which subjects each class studies under Classes & Sections."
-        actions={
-          can(PERMISSIONS.ACADEMICS_MANAGE) && (
-            <Button onClick={() => setEditing('new')}>New subject</Button>
-          )
-        }
       />
-      <Card>
-        {subjects.isLoading ? (
-          <PageSpinner />
-        ) : !subjects.data?.length ? (
-          <EmptyState title="No subjects yet" />
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {subjects.data.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div>
-                  <p className="font-medium text-ink">
-                    {s.name} {s.code && <Badge tone="gray">{s.code}</Badge>}{' '}
-                    {!s.isActive && <Badge tone="gray">inactive</Badge>}
-                  </p>
-                  {s.description && <p className="text-xs text-ink-muted">{s.description}</p>}
-                </div>
-                {can(PERMISSIONS.ACADEMICS_MANAGE) && (
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>
-                    Edit
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+      <div className="mb-3 flex flex-col gap-2.5 sm:mb-4 sm:flex-row sm:gap-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search subjects…"
+            aria-label="Search subjects"
+            className="!pl-10"
+          />
+        </div>
+        {manage && (
+          <Button onClick={() => setEditing('new')} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New subject
+          </Button>
         )}
-      </Card>
+      </div>
+      {error && (
+        <div className="mb-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+      {subjects.isLoading ? (
+        <PageSpinner />
+      ) : !list.length ? (
+        <Card>
+          <EmptyState
+            icon={BookOpen}
+            title={subjects.data?.length ? 'No subject matches your search' : 'No subjects yet'}
+          />
+        </Card>
+      ) : (
+        <ul className="space-y-2" aria-label="Subjects">
+          {list.map((s) => (
+            <SubjectRow
+              key={s.id}
+              subject={s}
+              onEdit={manage ? () => setEditing(s) : undefined}
+              onToggleActive={manage ? () => toggleActive(s) : undefined}
+            />
+          ))}
+        </ul>
+      )}
       {editing && (
         <SubjectEditor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
@@ -968,92 +967,151 @@ export function TeacherAssignmentsPage() {
   const list = useTeacherAssignments(yearId);
   const del = useDeleteAssignment();
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<TeacherAssignmentItem | null>(null);
+  const [q, setQ] = useState('');
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const manage = can(PERMISSIONS.ACADEMICS_MANAGE) && year?.status !== 'CLOSED';
+  const needle = q.trim().toLowerCase();
+  const shown = (list.data ?? []).filter(
+    (a) =>
+      !needle ||
+      `${a.section.className} ${a.section.className}-${a.section.name} ${a.section.className} ${a.section.name} ${a.subject.name} ${a.employee.fullName} ${a.employee.employeeCode}`
+        .toLowerCase()
+        .includes(needle),
+  );
+  // Group by class, in the order the classes come (by level).
+  const byClass = new Map<string, { name: string; items: TeacherAssignmentItem[] }>();
+  for (const a of shown) {
+    const g = byClass.get(a.section.classId) ?? { name: a.section.className, items: [] };
+    g.items.push(a);
+    byClass.set(a.section.classId, g);
+  }
+  const groups = [...byClass.entries()];
+  const toggle = (id: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   if (years.isLoading) return <PageSpinner />;
   if (!years.data?.length) return <NoYears />;
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-4xl">
+      <OpsPageHeader
+        icon={Presentation}
         title="Teacher Assignments"
         description="Who teaches which subject in which section. Teachers only see the classes assigned to them (plus their class-teacher section)."
-        actions={
-          <>
-            <YearPicker yearId={yearId} onChange={setYearId} years={years.data} />
-            {manage && <Button onClick={() => setAdding(true)}>Assign teacher</Button>}
-          </>
-        }
       />
-      <Card>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.length ? (
-          <EmptyState title="No assignments yet" />
-        ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-              <tr>
-                <th className="px-4 py-3 font-medium">Section</th>
-                <th className="px-4 py-3 font-medium">Subject</th>
-                <th className="px-4 py-3 font-medium">Teacher</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {list.data.map((a) => (
-                <tr key={a.id}>
-                  <td className="px-4 py-3 font-medium text-ink">
-                    {a.section.className} – {a.section.name}
-                  </td>
-                  <td className="px-4 py-3 text-ink">{a.subject.name}</td>
-                  <td className="px-4 py-3 text-ink-muted">
-                    {a.employee.fullName}{' '}
-                    <span className="text-xs">({a.employee.employeeCode})</span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (
-                            await confirm({
-                              title: 'Remove this assignment?',
-                              confirmLabel: 'Remove',
-                              tone: 'danger',
-                            })
-                          )
-                            void del.mutate(a.id);
-                        }}
-                        aria-label="Remove assignment"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="mb-3 grid gap-2.5 sm:mb-4 sm:grid-cols-[minmax(0,18rem)_1fr_auto] sm:gap-3">
+        <div className="relative">
+          <CalendarDays
+            className="pointer-events-none absolute left-3 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <YearPicker
+            yearId={yearId}
+            onChange={setYearId}
+            years={years.data}
+            className="w-full !pl-10"
+          />
+        </div>
+        <div className="relative order-3 sm:order-2">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Class, subject or teacher"
+            aria-label="Search by class, section, subject or teacher"
+            className="!pl-10"
+          />
+        </div>
+        {manage && (
+          <Button onClick={() => setAdding(true)} className="order-2 w-full sm:order-3 sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" /> Assign teacher
+          </Button>
         )}
-      </Card>
+      </div>
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : !groups.length ? (
+        <Card>
+          <EmptyState
+            icon={Presentation}
+            title={list.data?.length ? 'No assignment matches your search' : 'No assignments yet'}
+          />
+        </Card>
+      ) : (
+        <ul className="space-y-3" aria-label="Classes">
+          {groups.map(([classId, g]) => (
+            <ClassAssignmentsCard
+              key={classId}
+              className={g.name}
+              assignments={g.items}
+              open={Boolean(needle) || opened.has(classId)}
+              onToggle={() => toggle(classId)}
+              onEdit={manage ? setChanging : undefined}
+              onRemove={
+                manage
+                  ? async (a) => {
+                      if (
+                        await confirm({
+                          title: 'Remove this assignment?',
+                          message: `${a.employee.fullName} will no longer teach ${a.subject.name} in ${a.section.className} – ${a.section.name}.`,
+                          confirmLabel: 'Remove',
+                          tone: 'danger',
+                        })
+                      )
+                        void del.mutate(a.id);
+                    }
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
       {adding && <AssignmentEditor yearId={yearId} onClose={() => setAdding(false)} />}
+      {changing && (
+        <AssignmentEditor yearId={yearId} item={changing} onClose={() => setChanging(null)} />
+      )}
     </div>
   );
 }
 
-function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => void }) {
+function AssignmentEditor({
+  yearId,
+  item,
+  onClose,
+}: {
+  yearId: string;
+  /** Changing the teacher of this assignment (section and subject stay). */
+  item?: TeacherAssignmentItem;
+  onClose: () => void;
+}) {
   const staff = useEmployeeOptions();
   const sections = useSectionOptions(yearId);
   const create = useCreateAssignment();
+  const remove = useDeleteAssignment();
   const errs = useFormErrors();
-  const [form, setForm] = useState({ employeeId: '', sectionId: '', classSubjectId: '' });
+  const [form, setForm] = useState({
+    employeeId: item?.employee.id ?? '',
+    sectionId: item?.section.id ?? '',
+    classSubjectId: item?.classSubjectId ?? '',
+  });
   const section = sections.options.find((s) => s.id === form.sectionId);
   const classSubjects = sections.data?.find((c) => c.class.id === section?.classId)?.subjects ?? [];
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     errs.clear();
     try {
+      if (item && form.employeeId === item.employee.id) return onClose();
+      // There is no "update": add the new teacher, then remove the old assignment.
       await create.mutateAsync({ academicYearId: yearId, ...form });
+      if (item) await remove.mutateAsync(item.id);
       onClose();
     } catch (err) {
       errs.set(err);
@@ -1068,7 +1126,12 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
     <Modal
       open
       onClose={onClose}
-      title="Assign a teacher"
+      title={item ? 'Change teacher' : 'Assign a teacher'}
+      description={
+        item
+          ? `${item.subject.name} in ${item.section.className} – ${item.section.name}`
+          : undefined
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -1076,10 +1139,10 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           </Button>
           <Button
             onClick={() => submit()}
-            loading={create.isPending}
+            loading={create.isPending || remove.isPending}
             disabled={!form.employeeId || !form.classSubjectId}
           >
-            Assign
+            {item ? 'Save' : 'Assign'}
           </Button>
         </>
       }
@@ -1110,6 +1173,7 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           <Select
             id="ta-sec"
             value={form.sectionId}
+            disabled={Boolean(item)}
             onChange={(e) =>
               setForm((f) => ({ ...f, sectionId: e.target.value, classSubjectId: '' }))
             }
@@ -1129,7 +1193,7 @@ function AssignmentEditor({ yearId, onClose }: { yearId: string; onClose: () => 
           <Select
             id="ta-sub"
             value={form.classSubjectId}
-            disabled={!section}
+            disabled={!section || Boolean(item)}
             onChange={(e) => setForm((f) => ({ ...f, classSubjectId: e.target.value }))}
           >
             <option value="">

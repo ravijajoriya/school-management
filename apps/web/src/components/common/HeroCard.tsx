@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /**
@@ -5,10 +6,13 @@ import type { ReactNode } from 'react';
  * and an illustration on the right. Used by redesigned pages (Students, Class Register).
  */
 export function HeroCard({
+  icon: Icon,
   title,
   description,
   illustration,
 }: {
+  /** Optional round icon tile before the title. */
+  icon?: LucideIcon;
   title: string;
   description: ReactNode;
   /** Drawn at the right; sized by the card. */
@@ -21,6 +25,11 @@ export function HeroCard({
         aria-hidden="true"
       />
       <div className="relative flex items-center gap-2 sm:gap-4">
+        {Icon && (
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-2xl bg-white/80 text-brand-navy ring-1 ring-blue-100 min-[400px]:h-12 min-[400px]:w-12 sm:h-16 sm:w-16 sm:self-center">
+            <Icon className="h-6 w-6 sm:h-8 sm:w-8" aria-hidden="true" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <h1 className="text-[1.1rem] font-bold leading-tight tracking-tight text-brand-navy min-[400px]:text-[1.2rem] sm:text-3xl">
             {title}
@@ -146,6 +155,39 @@ export function StaffIllustration() {
           strokeLinecap="round"
         />
       </g>
+    </svg>
+  );
+}
+
+/** Clipboard with a ticked checklist, a stack of books and a leaf (Admission Enquiries page). */
+export function ChecklistIllustration() {
+  return (
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <ellipse cx="62" cy="66" rx="52" ry="46" fill="#dbeafe" opacity="0.8" />
+      {/* leaf */}
+      <path d="M20 96c-6-18 0-34 14-42-2 16-4 30-14 42z" fill="#93c5fd" />
+      <path d="M22 100c4-16 14-26 28-28-8 12-16 22-28 28z" fill="#60a5fa" />
+      {/* clipboard */}
+      <rect x="34" y="20" width="58" height="76" rx="7" fill="#1e3a8a" />
+      <rect x="39" y="26" width="48" height="65" rx="4" fill="#ffffff" />
+      <rect x="51" y="14" width="24" height="12" rx="4" fill="#3b82f6" />
+      <circle cx="63" cy="17" r="2.2" fill="#1e3a8a" />
+      {/* checklist */}
+      <g strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {[40, 54, 68].map((y) => (
+          <g key={y}>
+            <rect x="44" y={y - 5} width="10" height="10" rx="2" fill="#eff6ff" stroke="#93c5fd" />
+            <path d={`M46.5 ${y}l2 2 3.5-4`} stroke="#2563eb" strokeWidth="2" />
+            <path d={`M58 ${y - 1.5}h22`} stroke="#93c5fd" strokeWidth="2.4" />
+            <path d={`M58 ${y + 2.5}h14`} stroke="#dbeafe" strokeWidth="2.4" />
+          </g>
+        ))}
+      </g>
+      {/* books */}
+      <rect x="66" y="94" width="46" height="10" rx="3" fill="#1d4ed8" />
+      <rect x="70" y="96.5" width="40" height="5" rx="1.5" fill="#eff6ff" />
+      <rect x="72" y="84" width="38" height="10" rx="3" fill="#f0a500" />
+      <rect x="75" y="86.5" width="33" height="5" rx="1.5" fill="#fffbeb" />
     </svg>
   );
 }

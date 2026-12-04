@@ -26,7 +26,7 @@ export function HomePage() {
     <PageState isLoading={home.isLoading} isError={home.isError}>
       {home.data && (
         <>
-          <HeroCarousel slides={home.data.heroSlides} />
+          <HeroCarousel slides={home.data.heroSlides.filter((s) => s.enabled !== false)} />
           <Highlights items={home.data.highlights} />
           <AboutSection about={home.data.about} />
           {facilities.data && facilities.data.items.length > 0 && (

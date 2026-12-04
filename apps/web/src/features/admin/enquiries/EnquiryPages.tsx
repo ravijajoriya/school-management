@@ -7,34 +7,49 @@ import {
   ENQUIRY_STATUSES,
   PERMISSIONS,
   createEnquirySchema,
+  type ContactMessageItem,
   type ContactMessageStatus,
   type CreateEnquiryInput,
   type EnquiryDetail,
   type EnquiryStatus,
 } from '@school/shared';
-import { ArrowLeft, Mail, Phone } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  CalendarCheck,
+  CalendarDays,
+  Check,
+  Filter,
+  GraduationCap,
+  Clock,
+  History,
+  Mail,
+  Plus,
+  Search,
+  Users,
+} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
   Field,
   Input,
   Modal,
-  PageHeader,
   PageSpinner,
   Pagination,
   Select,
 } from '@/components/ui';
+import { ChecklistIllustration, HeroCard } from '@/components/common/HeroCard';
+import { IconSelect, SearchBox } from '@/components/common/ListParts';
 import { PermissionGate } from '@/features/auth/RequireAuth';
 import { useAuth } from '@/features/auth/auth-context';
 import { errorMessages, splitFieldErrors } from '@/lib/api-client';
-import { formatDate, formatDateTime, fromLocalInput } from '@/lib/format';
+import { formatDateTime, fromLocalInput } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useMediaQuery } from '@/lib/use-media-query';
 import {
   useAddFollowUp,
   useClasses,
@@ -43,33 +58,38 @@ import {
   useEnquiry,
   useEnquiryAssignees,
   useEnquiries,
+  useEnquirySummary,
   useUpdateContactMessage,
   useUpdateEnquiry,
 } from '../cms-api';
 import { ConvertEnquiryModal } from '../students/ConvertEnquiryModal';
+import { ContactMessagesHero, MessageCard, MSG_CARD, MSG_NEXT_BUTTON } from './ContactMessageParts';
+import {
+  EnquiryDetailsCard,
+  EnquiryHero,
+  SectionBadge,
+  SectionCard,
+  SoftPillButton,
+  VIOLET_BUTTON,
+  VIOLET_FOCUS,
+} from './EnquiryDetailParts';
+import { EnquiryCard, EnquiryCounts } from './EnquiryParts';
 import { usePagination } from '@/lib/use-pagination';
 
 const textarea =
   'block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-gold/40';
-
-const ENQUIRY_TONE: Record<EnquiryStatus, 'gold' | 'navy' | 'amber' | 'green' | 'gray' | 'red'> = {
-  NEW: 'gold',
-  CONTACTED: 'navy',
-  VISIT_SCHEDULED: 'amber',
-  ADMISSION_CONFIRMED: 'green',
-  NOT_INTERESTED: 'gray',
-  CLOSED: 'gray',
-};
 
 // --- Queue ------------------------------------------------------------------------------------
 
 export function EnquiriesPage() {
   const navigate = useNavigate();
   const classes = useClasses();
+  const summary = useEnquirySummary();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<EnquiryStatus | ''>('');
   const [classSoughtId, setClassSoughtId] = useState('');
   const [assignedTo, setAssignedTo] = useState('');
+  const [showFilters, setShowFilters] = useState(true);
   const { page, pageSize, setPage, setPageSize } = usePagination();
   const [adding, setAdding] = useState(false);
   const debounced = useDebouncedValue(search);
@@ -87,56 +107,84 @@ export function EnquiriesPage() {
       fn(v);
       setPage(1);
     };
+  const filtering = !!(status || classSoughtId || assignedTo);
+  // Phones fit the three filters side by side only with short "no filter" labels.
+  const wide = useMediaQuery('(min-width: 640px)');
 
   return (
-    <div>
-      <PageHeader
+    <div className="max-w-5xl">
+      <HeroCard
+        icon={GraduationCap}
         title="Admission Enquiries"
         description="Enquiries from the website form and those recorded by staff."
-        actions={
-          <PermissionGate permissions={[PERMISSIONS.ENQUIRIES_MANAGE]}>
-            <Button onClick={() => setAdding(true)}>Record walk-in / phone enquiry</Button>
-          </PermissionGate>
-        }
+        illustration={<ChecklistIllustration />}
       />
-      <Card>
-        <div className="filter-bar flex flex-wrap gap-3 border-b border-gray-200 p-4">
-          <Input
-            type="search"
-            placeholder="Search name, phone, reference"
-            className="max-w-xs"
+      {summary.data && (
+        <EnquiryCounts summary={summary.data} active={status} onPick={resetPage(setStatus)} />
+      )}
+      <PermissionGate permissions={[PERMISSIONS.ENQUIRIES_MANAGE]}>
+        <div className="mb-3 flex justify-center sm:mb-4 sm:justify-end">
+          <Button onClick={() => setAdding(true)} className="w-full px-5 sm:w-auto">
+            <Plus className="h-[18px] w-[18px]" aria-hidden="true" /> Record walk-in / phone enquiry
+          </Button>
+        </div>
+      </PermissionGate>
+
+      <Card className="mb-3 p-3 sm:mb-4 sm:p-4">
+        <div className="flex gap-2 sm:gap-3">
+          <SearchBox
+            className="min-w-0 flex-1"
+            placeholder={wide ? 'Search name, phone, reference' : 'Name, phone, reference'}
             value={search}
             onChange={(e) => resetPage(setSearch)(e.target.value)}
             aria-label="Search enquiries"
           />
-          <Select
-            className="max-w-[190px]"
+          <button
+            type="button"
+            onClick={() => setShowFilters((o) => !o)}
+            aria-expanded={showFilters}
+            aria-controls="enquiry-filters"
+            aria-label="Filters"
+            className={`relative flex h-[42px] w-11 shrink-0 items-center justify-center rounded-lg border bg-white text-ink transition-colors hover:border-brand-navy/40 hover:text-brand-navy sm:h-[38px] ${showFilters ? 'border-brand-navy/40' : 'border-gray-300'}`}
+          >
+            <Filter className="h-5 w-5" aria-hidden="true" />
+            {filtering && !showFilters && (
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-gold">
+                <span className="sr-only">(filters on)</span>
+              </span>
+            )}
+          </button>
+        </div>
+        <div
+          id="enquiry-filters"
+          hidden={!showFilters}
+          className="mt-2.5 grid grid-cols-3 gap-2 sm:mt-3 sm:grid-cols-3 sm:gap-3"
+        >
+          <IconSelect
             value={status}
             onChange={(e) => resetPage(setStatus)(e.target.value as EnquiryStatus | '')}
             aria-label="Filter by status"
           >
-            <option value="">All statuses</option>
+            <option value="">{wide ? 'All statuses' : 'Status'}</option>
             {ENQUIRY_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {ENQUIRY_STATUS_LABELS[s]}
               </option>
             ))}
-          </Select>
-          <Select
-            className="max-w-[160px]"
+          </IconSelect>
+          <IconSelect
             value={classSoughtId}
             onChange={(e) => resetPage(setClassSoughtId)(e.target.value)}
             aria-label="Filter by class"
           >
-            <option value="">All classes</option>
+            <option value="">{wide ? 'All classes' : 'Class'}</option>
             {classes.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </Select>
-          <Select
-            className="max-w-[170px]"
+          </IconSelect>
+          <IconSelect
             value={assignedTo}
             onChange={(e) => resetPage(setAssignedTo)(e.target.value)}
             aria-label="Filter by assignee"
@@ -144,76 +192,29 @@ export function EnquiriesPage() {
             <option value="">Anyone</option>
             <option value="me">Assigned to me</option>
             <option value="unassigned">Unassigned</option>
-          </Select>
+          </IconSelect>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : list.isError ? (
-          <div className="p-4">
-            <Alert>{errorMessages(list.error)[0]}</Alert>
-          </div>
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No enquiries found" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-ink-muted">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Reference</th>
-                  <th className="px-4 py-3 font-medium">Child / Parent</th>
-                  <th className="px-4 py-3 font-medium">Class</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Assigned</th>
-                  <th className="px-4 py-3 font-medium">Next follow-up</th>
-                  <th className="px-4 py-3 font-medium">Received</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {list.data.items.map((e) => {
-                  const overdue = e.nextFollowUpAt && new Date(e.nextFollowUpAt) <= new Date();
-                  return (
-                    <tr
-                      key={e.id}
-                      className="cursor-pointer hover:bg-surface/60"
-                      onClick={() => navigate(`/admin/enquiries/${e.id}`)}
-                    >
-                      <td className="px-4 py-3 font-mono text-xs">
-                        <Link
-                          to={`/admin/enquiries/${e.id}`}
-                          className="text-brand-navy hover:underline"
-                          onClick={(ev) => ev.stopPropagation()}
-                        >
-                          {e.referenceNumber}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-ink">{e.studentName}</div>
-                        <div className="text-xs text-ink-muted">
-                          {e.guardianName} · {e.phone}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{e.classSought.name}</td>
-                      <td className="px-4 py-3">
-                        <Badge tone={ENQUIRY_TONE[e.status]}>
-                          {ENQUIRY_STATUS_LABELS[e.status]}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{e.assignedTo?.fullName ?? '—'}</td>
-                      <td
-                        className={`px-4 py-3 ${overdue ? 'font-medium text-red-700' : 'text-ink-muted'}`}
-                      >
-                        {e.nextFollowUpAt ? formatDateTime(e.nextFollowUpAt) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">{formatDate(e.submittedAt)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {list.data && list.data.total > 0 && (
+      </Card>
+
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <Card>
+          <EmptyState icon={GraduationCap} title="No enquiries found" />
+        </Card>
+      ) : (
+        <ul className="space-y-2.5" aria-label="Enquiries">
+          {list.data.items.map((e) => (
+            <EnquiryCard key={e.id} item={e} />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.total > 0 && (
+        <Card className="mt-3 sm:mt-4">
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
@@ -221,8 +222,8 @@ export function EnquiriesPage() {
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />
-        )}
-      </Card>
+        </Card>
+      )}
       {adding && (
         <NewEnquiryModal
           onClose={() => setAdding(false)}
@@ -359,6 +360,17 @@ function describeChange(before: unknown, after: unknown): string {
   return parts.join(', ');
 }
 
+const OUTCOMES = [
+  'Called parent',
+  'Visit booked',
+  'No answer',
+  'Call back later',
+  'Details shared',
+  'Not interested',
+] as const;
+const OTHER_OUTCOME = '__other';
+const EMPTY_FOLLOW_UP = { notes: '', outcome: '', other: '', status: '', nextFollowUpAt: '' };
+
 function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.ENQUIRIES_MANAGE);
@@ -369,7 +381,16 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const update = useUpdateEnquiry(enquiry.id);
   const addFollowUp = useAddFollowUp(enquiry.id);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ notes: '', outcome: '', status: '', nextFollowUpAt: '' });
+  const [form, setForm] = useState(EMPTY_FOLLOW_UP);
+  // Phones start with only the follow-up form open; wide screens show everything.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const [open, setOpen] = useState(() => ({
+    add: true,
+    followUps: wide,
+    assignment: wide,
+    history: wide,
+  }));
+  const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const change = async (input: Parameters<typeof update.mutateAsync>[0]) => {
     setError(null);
@@ -383,14 +404,16 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
   const submitFollowUp = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    const outcome = form.outcome === OTHER_OUTCOME ? form.other.trim() : form.outcome;
     try {
       await addFollowUp.mutateAsync({
         notes: form.notes,
-        outcome: form.outcome || undefined,
+        outcome: outcome || undefined,
         status: (form.status || undefined) as EnquiryStatus | undefined,
         nextFollowUpAt: fromLocalInput(form.nextFollowUpAt),
       });
-      setForm({ notes: '', outcome: '', status: '', nextFollowUpAt: '' });
+      setForm(EMPTY_FOLLOW_UP);
+      setOpen((o) => ({ ...o, followUps: true }));
     } catch (err) {
       setError(
         errorMessages(err)
@@ -400,24 +423,64 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
     }
   };
 
+  const followUpsCard = (
+    <SectionCard
+      id="enquiry-follow-ups"
+      icon={Clock}
+      title={`Follow-ups (${enquiry.followUps.length})`}
+      open={open.followUps}
+      onToggle={() => toggle('followUps')}
+    >
+      {enquiry.followUps.length === 0 ? (
+        <p className="text-sm text-ink-muted">No follow-ups yet.</p>
+      ) : (
+        <ol className="space-y-4">
+          {enquiry.followUps.map((f) => (
+            <li key={f.id} className="border-l-2 border-violet-300 pl-3.5">
+              <p className="text-[12.5px] text-ink-muted">
+                {formatDateTime(f.followUpAt)} · {f.user.fullName}
+              </p>
+              {f.outcome && (
+                <p className="mt-1 inline-block rounded-full bg-violet-100 px-2.5 py-0.5 text-[12.5px] font-semibold text-violet-800">
+                  {f.outcome}
+                </p>
+              )}
+              {f.notes && <p className="mt-1 whitespace-pre-line text-sm text-ink">{f.notes}</p>}
+              {f.nextFollowUpAt && (
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12.5px] text-violet-700">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Next follow-up: {formatDateTime(f.nextFollowUpAt)}
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </SectionCard>
+  );
+
   return (
-    <div className="max-w-5xl">
+    <div className={`max-w-5xl ${VIOLET_FOCUS}`}>
       <Link
         to="/admin/enquiries"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-brand-navy hover:underline"
+        className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-[15px] text-indigo-950 shadow-sm shadow-violet-200/50 ring-1 ring-violet-100 hover:text-violet-700 sm:mb-4"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All enquiries
+        <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" /> All enquiries
       </Link>
-      <PageHeader
-        title={enquiry.studentName}
-        description={`${enquiry.referenceNumber} · ${enquiry.classSought.name} · received ${formatDateTime(enquiry.submittedAt)} via ${ENQUIRY_SOURCE_LABELS[enquiry.source]}`}
-        actions={
-          !enquiry.convertedStudent &&
-          canConvert && <Button onClick={() => setConverting(true)}>Convert to student</Button>
-        }
-      />
+      <EnquiryHero enquiry={enquiry} />
+      {!enquiry.convertedStudent && canConvert && (
+        <div className="mb-3 flex justify-center sm:mb-4 sm:justify-end">
+          <SoftPillButton
+            icon={GraduationCap}
+            onClick={() => setConverting(true)}
+            className="min-w-[16rem] sm:min-w-0"
+          >
+            Convert to student
+          </SoftPillButton>
+        </div>
+      )}
       {enquiry.convertedStudent && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert tone="success">
             Admitted as{' '}
             <Link
@@ -438,82 +501,49 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
         />
       )}
       {error && (
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <Alert>{error}</Alert>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">Details</h2>
-            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-ink-muted">Parent</dt>
-                <dd className="font-medium text-ink">{enquiry.guardianName}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Contact</dt>
-                <dd className="space-y-1">
-                  <a
-                    href={`tel:${enquiry.phone}`}
-                    className="flex items-center gap-1 text-brand-navy hover:underline"
-                  >
-                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                    {enquiry.phone}
-                  </a>
-                  {enquiry.email && (
-                    <a
-                      href={`mailto:${enquiry.email}`}
-                      className="flex items-center gap-1 text-brand-navy hover:underline"
-                    >
-                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                      {enquiry.email}
-                    </a>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Class sought</dt>
-                <dd className="text-ink">{enquiry.classSought.name}</dd>
-              </div>
-              {enquiry.dateOfBirth && (
-                <div>
-                  <dt className="text-ink-muted">Date of birth</dt>
-                  <dd className="text-ink">{formatDate(enquiry.dateOfBirth)}</dd>
-                </div>
-              )}
-            </dl>
-            {enquiry.message && (
-              <div className="mt-4 rounded-md bg-surface p-3 text-sm">
-                <p className="text-xs font-medium uppercase text-ink-muted">Message</p>
-                <p className="mt-1 whitespace-pre-line text-ink">{enquiry.message}</p>
-              </div>
-            )}
-          </Card>
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[1fr_320px] lg:items-start">
+        <div className="space-y-3 sm:space-y-4">
+          <EnquiryDetailsCard enquiry={enquiry} />
 
           {canManage && (
-            <Card className="p-5">
-              <h2 className="font-semibold text-brand-navy">Add follow-up</h2>
-              <form onSubmit={submitFollowUp} className="mt-3 space-y-3">
+            <SectionCard
+              id="enquiry-add-follow-up"
+              icon={CalendarCheck}
+              title="Add follow-up"
+              open={open.add}
+              onToggle={() => toggle('add')}
+            >
+              <form onSubmit={submitFollowUp} className="space-y-3">
                 <Field label="What happened?" htmlFor="fu-notes" required>
                   <textarea
                     id="fu-notes"
-                    rows={3}
-                    className={textarea}
+                    rows={2}
+                    className={`${textarea} text-base placeholder:italic sm:text-sm`}
                     value={form.notes}
                     onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                     placeholder="e.g. Called the parent, campus visit booked for Saturday 10 AM"
                   />
                 </Field>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                   <Field label="Outcome" htmlFor="fu-out">
-                    <Input
+                    <Select
                       id="fu-out"
                       value={form.outcome}
                       onChange={(e) => setForm((f) => ({ ...f, outcome: e.target.value }))}
-                      placeholder="Visit booked"
-                    />
+                    >
+                      <option value="">Choose…</option>
+                      {OUTCOMES.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                      <option value={OTHER_OUTCOME}>Other…</option>
+                    </Select>
                   </Field>
                   <Field label="Change status to" htmlFor="fu-status">
                     <Select
@@ -529,91 +559,114 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Next follow-up" htmlFor="fu-next">
-                    <Input
-                      id="fu-next"
-                      type="datetime-local"
-                      value={form.nextFollowUpAt}
-                      onChange={(e) => setForm((f) => ({ ...f, nextFollowUpAt: e.target.value }))}
-                    />
-                  </Field>
+                  {form.outcome === OTHER_OUTCOME && (
+                    <div className="col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-2">
+                      <Field label="Other outcome" htmlFor="fu-other">
+                        <Input
+                          id="fu-other"
+                          maxLength={60}
+                          value={form.other}
+                          onChange={(e) => setForm((f) => ({ ...f, other: e.target.value }))}
+                          placeholder="e.g. Asked for fee details"
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  <div className="col-span-2 lg:col-span-1 lg:col-start-3 lg:row-start-1">
+                    <Field label="Next follow-up" htmlFor="fu-next">
+                      <div className="relative">
+                        <CalendarDays
+                          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          id="fu-next"
+                          type="datetime-local"
+                          className="!pl-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                          value={form.nextFollowUpAt}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, nextFollowUpAt: e.target.value }))
+                          }
+                        />
+                      </div>
+                    </Field>
+                  </div>
                 </div>
-                <Button type="submit" loading={addFollowUp.isPending} disabled={!form.notes.trim()}>
-                  Save follow-up
-                </Button>
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    loading={addFollowUp.isPending}
+                    disabled={!form.notes.trim()}
+                    className={`w-full !rounded-lg !py-2.5 text-[15px] !font-semibold sm:w-auto sm:px-6 ${VIOLET_BUTTON}`}
+                  >
+                    <Check className="h-[18px] w-[18px]" aria-hidden="true" /> Save follow-up
+                  </Button>
+                </div>
               </form>
-            </Card>
+            </SectionCard>
           )}
 
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">Follow-ups</h2>
-            {enquiry.followUps.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-muted">No follow-ups yet.</p>
-            ) : (
-              <ol className="mt-3 space-y-4">
-                {enquiry.followUps.map((f) => (
-                  <li key={f.id} className="border-l-2 border-brand-gold pl-4">
-                    <p className="text-xs text-ink-muted">
-                      {formatDateTime(f.followUpAt)} · {f.user.fullName}
-                      {f.outcome && (
-                        <>
-                          {' '}
-                          · <span className="font-medium text-ink">{f.outcome}</span>
-                        </>
-                      )}
-                    </p>
-                    {f.notes && (
-                      <p className="mt-1 whitespace-pre-line text-sm text-ink">{f.notes}</p>
-                    )}
-                    {f.nextFollowUpAt && (
-                      <p className="mt-1 text-xs text-brand-navy">
-                        Next follow-up: {formatDateTime(f.nextFollowUpAt)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Card>
+          {followUpsCard}
         </div>
 
-        <div className="space-y-6">
-          <Card className="space-y-4 p-5">
-            <Field label="Status" htmlFor="d-status">
-              <Select
-                id="d-status"
-                value={enquiry.status}
-                disabled={!canManage || update.isPending}
-                onChange={(e) => change({ status: e.target.value as EnquiryStatus })}
-              >
-                {ENQUIRY_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {ENQUIRY_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Assigned to" htmlFor="d-assignee">
-              <Select
-                id="d-assignee"
-                value={enquiry.assignedTo?.id ?? ''}
-                disabled={!canManage || update.isPending}
-                onChange={(e) => change({ assignedToId: e.target.value || null })}
-              >
-                <option value="">Unassigned</option>
-                {assignees.data?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </Card>
-          <Card className="p-5">
-            <h2 className="font-semibold text-brand-navy">History</h2>
-            <ol className="mt-3 space-y-3 text-sm">
+        <div className="space-y-3 sm:space-y-4">
+          <SectionCard
+            id="enquiry-assignment"
+            icon={Users}
+            title="Assignment"
+            badge={<SectionBadge>{enquiry.assignedTo?.fullName ?? 'Unassigned'}</SectionBadge>}
+            open={open.assignment}
+            onToggle={() => toggle('assignment')}
+          >
+            <div className="space-y-3">
+              <Field label="Assigned to" htmlFor="d-assignee">
+                <Select
+                  id="d-assignee"
+                  value={enquiry.assignedTo?.id ?? ''}
+                  disabled={!canManage || update.isPending}
+                  onChange={(e) => change({ assignedToId: e.target.value || null })}
+                >
+                  <option value="">Unassigned</option>
+                  {assignees.data?.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Status" htmlFor="d-status">
+                <Select
+                  id="d-status"
+                  value={enquiry.status}
+                  disabled={!canManage || update.isPending}
+                  onChange={(e) => change({ status: e.target.value as EnquiryStatus })}
+                >
+                  {ENQUIRY_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {ENQUIRY_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </SectionCard>
+          <SectionCard
+            id="enquiry-history"
+            icon={History}
+            title="History"
+            open={open.history}
+            onToggle={() => toggle('history')}
+          >
+            {enquiry.history.length === 0 && (
+              <p className="text-sm text-ink-muted">No history yet.</p>
+            )}
+            <ol className="space-y-3 text-sm">
               {enquiry.history.map((h, i) => (
-                <li key={i}>
+                <li key={i} className="relative pl-5">
+                  <span
+                    className="absolute left-0 top-1.5 h-2 w-2 rounded-full bg-violet-500"
+                    aria-hidden="true"
+                  />
                   <p className="text-ink">
                     {HISTORY_LABELS[h.action] ?? h.action}
                     {describeChange(h.before, h.after) && (
@@ -627,7 +680,7 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
                 </li>
               ))}
             </ol>
-          </Card>
+          </SectionCard>
         </div>
       </div>
     </div>
@@ -636,99 +689,146 @@ function EnquiryDetailView({ enquiry }: { enquiry: EnquiryDetail }) {
 
 // --- Contact messages ------------------------------------------------------------------------------
 
+const MESSAGE_STATUS_LABELS: Record<ContactMessageStatus, string> = {
+  NEW: 'New',
+  READ: 'Read',
+  ARCHIVED: 'Archived',
+};
+const DONE_TEXT: Record<ContactMessageStatus, string> = {
+  NEW: 'moved back to new',
+  READ: 'marked as read',
+  ARCHIVED: 'archived',
+};
+
 export function ContactMessagesPage() {
   const [status, setStatus] = useState<ContactMessageStatus | ''>('NEW');
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const debounced = useDebouncedValue(search);
   const { page, pageSize, setPage, setPageSize } = usePagination();
-  const list = useContactMessages({ status: status || undefined, page, pageSize });
+  const list = useContactMessages({
+    status: status || undefined,
+    search: debounced || undefined,
+    page,
+    pageSize,
+  });
   const update = useUpdateContactMessage();
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  useEffect(() => {
+    if (notice?.tone !== 'success') return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const setMessageStatus = async (m: ContactMessageItem, next: ContactMessageStatus) => {
+    setNotice(null);
+    try {
+      await update.mutateAsync({ id: m.id, status: next });
+      setNotice({ tone: 'success', text: `${m.fullName}'s message ${DONE_TEXT[next]}.` });
+    } catch (e) {
+      setNotice({ tone: 'error', text: errorMessages(e)[0] });
+    }
+  };
+  const busyFor = (id: string) =>
+    update.isPending && update.variables?.id === id ? update.variables.status : null;
+
   return (
-    <div>
-      <PageHeader title="Contact Messages" description="Messages sent through the Contact page." />
-      <Card>
-        <div className="flex gap-3 border-b border-gray-200 p-4">
-          <Select
-            className="max-w-[180px]"
+    <div className="max-w-4xl">
+      <ContactMessagesHero />
+      <div className="mb-3 flex gap-2.5 sm:mb-4">
+        <div className={`min-w-0 flex-1 p-2 sm:p-2.5 ${MSG_CARD}`}>
+          <IconSelect
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as ContactMessageStatus | '');
               setPage(1);
             }}
             aria-label="Filter by status"
+            className="[&_select]:!h-11 [&_select]:!rounded-xl [&_select]:!border-[#E4E7F2] [&_select]:!text-[#142447] [&_select]:focus:!border-[#9254E8] [&_select]:focus:!ring-[#9254E8]/30"
           >
             <option value="">All messages</option>
             {CONTACT_MESSAGE_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s === 'NEW' ? 'New' : s === 'READ' ? 'Read' : 'Archived'}
+                {MESSAGE_STATUS_LABELS[s]}
               </option>
             ))}
-          </Select>
+          </IconSelect>
         </div>
-        {list.isLoading ? (
-          <PageSpinner />
-        ) : !list.data?.items.length ? (
-          <EmptyState title="No messages" />
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {list.data.items.map((m) => (
-              <li key={m.id} className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-ink">
-                      {m.fullName} {m.status === 'NEW' && <Badge tone="gold">New</Badge>}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      <a href={`mailto:${m.email}`} className="hover:underline">
-                        {m.email}
-                      </a>{' '}
-                      ·{' '}
-                      <a href={`tel:${m.phone}`} className="hover:underline">
-                        {m.phone}
-                      </a>{' '}
-                      · {formatDateTime(m.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    {m.status !== 'READ' && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => update.mutate({ id: m.id, status: 'READ' })}
-                      >
-                        Mark read
-                      </Button>
-                    )}
-                    {m.status !== 'ARCHIVED' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => update.mutate({ id: m.id, status: 'ARCHIVED' })}
-                      >
-                        Archive
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                <p className="mt-2 whitespace-pre-line text-sm text-ink">{m.message}</p>
-                {m.handledBy && (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Handled by {m.handledBy.fullName} · {formatDateTime(m.handledAt)}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {list.data && list.data.total > 0 && (
+        <button
+          type="button"
+          onClick={() => setSearching((o) => !o)}
+          aria-expanded={searching}
+          aria-controls="message-search"
+          aria-label="Search messages"
+          className={`flex w-[60px] shrink-0 items-center justify-center text-[#142447] transition-colors hover:text-[#7138D4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9254E8] sm:w-16 ${MSG_CARD} ${searching || search ? '!border-[#C9B2F3] !bg-[#F8F4FF] text-[#7138D4]' : ''}`}
+        >
+          <Search className="h-6 w-6" aria-hidden="true" />
+        </button>
+      </div>
+      {searching && (
+        <div id="message-search" className={`mb-3 p-2 sm:mb-4 sm:p-2.5 ${MSG_CARD}`}>
+          <SearchBox
+            autoFocus
+            placeholder="Name, email, phone or message"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Search messages"
+            className="[&_input]:!h-11 [&_input]:!rounded-xl [&_input]:!border-[#E4E7F2] [&_input]:focus:!border-[#9254E8] [&_input]:focus:!ring-[#9254E8]/30"
+          />
+        </div>
+      )}
+      {notice && (
+        <div className="mb-3 sm:mb-4" role={notice.tone === 'success' ? 'status' : undefined}>
+          <Alert tone={notice.tone === 'success' ? 'success' : undefined}>{notice.text}</Alert>
+        </div>
+      )}
+      {list.isLoading ? (
+        <PageSpinner />
+      ) : list.isError ? (
+        <Alert>{errorMessages(list.error)[0]}</Alert>
+      ) : !list.data?.items.length ? (
+        <div className={MSG_CARD}>
+          <EmptyState
+            icon={Mail}
+            title="No messages"
+            description={
+              search
+                ? 'Nothing matches your search.'
+                : status === 'NEW'
+                  ? 'You are all caught up.'
+                  : undefined
+            }
+          />
+        </div>
+      ) : (
+        <ul className="space-y-3.5 sm:space-y-4" aria-label="Contact messages">
+          {list.data.items.map((m) => (
+            <MessageCard
+              key={m.id}
+              item={m}
+              busy={busyFor(m.id)}
+              onSetStatus={(next) => void setMessageStatus(m, next)}
+            />
+          ))}
+        </ul>
+      )}
+      {list.data && list.data.total > 0 && (
+        <div className={`mt-3.5 sm:mt-4 ${MSG_CARD}`}>
           <Pagination
+            className="py-3.5"
             page={list.data.page}
             totalPages={list.data.totalPages}
             total={list.data.total}
             onChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
+            nextClassName={MSG_NEXT_BUTTON}
           />
-        )}
-      </Card>
+        </div>
+      )}
     </div>
   );
 }

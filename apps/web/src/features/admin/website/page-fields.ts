@@ -1,11 +1,61 @@
 import type { PageKey } from '@school/shared';
+import {
+  ChartNoAxesColumn,
+  Building2,
+  FileText,
+  ImageIcon,
+  Layers,
+  CalendarDays,
+  Clock,
+  Link2,
+  Mail,
+  Map,
+  MapPin,
+  PanelBottom,
+  Phone,
+  Share2,
+  type LucideIcon,
+} from 'lucide-react';
 
 /** Describes how each page's structured content is edited in the CMS. */
 export type FieldDef =
-  | { kind: 'text'; key: string; label: string; rows?: number; hint?: string; placeholder?: string }
+  | {
+      kind: 'text';
+      key: string;
+      label: string;
+      rows?: number;
+      hint?: string;
+      placeholder?: string;
+      /** Shown inside the input, on the left. */
+      icon?: LucideIcon;
+      required?: boolean;
+      /** Two half-width fields in a row sit side by side on wider screens. */
+      half?: boolean;
+      /** The section heading already says what it is; the label is for screen readers only. */
+      hideLabel?: boolean;
+      type?: 'email' | 'tel' | 'url';
+    }
   | { kind: 'image'; key: string; label: string; hint?: string }
   | { kind: 'icon'; key: string; label: string }
-  | { kind: 'group'; key: string; label: string; fields: FieldDef[] }
+  | {
+      kind: 'group';
+      key: string;
+      label: string;
+      fields: FieldDef[];
+      /** Inside a section: no box or legend of its own. */
+      bare?: boolean;
+    }
+  /** A collapsible heading over some fields; it only groups the form, the content stays flat. */
+  | { kind: 'section'; key: string; label: string; icon: LucideIcon; fields: FieldDef[] }
+  /** Top-level tabs: one part of the page at a time. `heading` titles the tab's card. */
+  | {
+      kind: 'tab';
+      key: string;
+      label: string;
+      icon: LucideIcon;
+      heading?: string;
+      fields: FieldDef[];
+    }
   | {
       kind: 'list';
       key: string;
@@ -14,6 +64,8 @@ export type FieldDef =
       max: number;
       fields: FieldDef[];
       newItem: () => Record<string, unknown>;
+      /** A boolean on each item shown as an on/off switch in the item's header. */
+      toggleKey?: string;
     }
   | { kind: 'stringList'; key: string; label: string; itemLabel: string; max: number };
 
@@ -37,99 +89,206 @@ export const PAGE_DESCRIPTIONS: Record<PageKey, string> = {
 
 export const PAGE_FIELDS: Record<PageKey, FieldDef[]> = {
   site: [
-    { kind: 'text', key: 'schoolName', label: 'School name' },
     {
-      kind: 'text',
-      key: 'tagline',
-      label: 'Tagline',
-      placeholder: 'RBSE Affiliated | Nursery to 12th',
-    },
-    { kind: 'text', key: 'address', label: 'Address', rows: 2 },
-    { kind: 'text', key: 'phone', label: 'Phone' },
-    { kind: 'text', key: 'email', label: 'Email' },
-    {
-      kind: 'text',
-      key: 'officeHours',
-      label: 'Office hours',
-      placeholder: 'Monday – Saturday, 8:00 AM – 4:00 PM',
-    },
-    {
-      kind: 'text',
-      key: 'mapEmbedUrl',
-      label: 'Google Maps embed link',
-      hint: 'In Google Maps: Share → Embed a map → copy only the link inside src="…".',
-    },
-    {
-      kind: 'group',
-      key: 'social',
-      label: 'Social media links',
+      kind: 'section',
+      key: 'basic',
+      label: 'Basic details',
+      icon: Building2,
       fields: [
-        { kind: 'text', key: 'facebook', label: 'Facebook page URL' },
-        { kind: 'text', key: 'instagram', label: 'Instagram URL' },
-        { kind: 'text', key: 'youtube', label: 'YouTube channel URL' },
+        { kind: 'text', key: 'schoolName', label: 'School name', required: true },
+        {
+          kind: 'text',
+          key: 'tagline',
+          label: 'Tagline',
+          placeholder: 'RBSE Affiliated | Nursery to 12th',
+        },
       ],
     },
-    { kind: 'text', key: 'footerText', label: 'Footer text', rows: 3 },
+    {
+      kind: 'section',
+      key: 'contact',
+      label: 'Contact information',
+      icon: MapPin,
+      fields: [
+        { kind: 'text', key: 'address', label: 'Address', rows: 2, required: true },
+        {
+          kind: 'text',
+          key: 'phone',
+          label: 'Phone',
+          icon: Phone,
+          type: 'tel',
+          half: true,
+          required: true,
+        },
+        { kind: 'text', key: 'email', label: 'Email', icon: Mail, type: 'email', half: true },
+      ],
+    },
+    {
+      kind: 'section',
+      key: 'hours',
+      label: 'Office hours',
+      icon: Clock,
+      fields: [
+        {
+          kind: 'text',
+          key: 'officeHours',
+          label: 'Office hours',
+          hideLabel: true,
+          icon: CalendarDays,
+          placeholder: 'Monday – Saturday, 8:00 AM – 4:00 PM',
+        },
+      ],
+    },
+    {
+      kind: 'section',
+      key: 'map',
+      label: 'Google Maps',
+      icon: Map,
+      fields: [
+        {
+          kind: 'text',
+          key: 'mapEmbedUrl',
+          label: 'Google Maps embed link',
+          icon: Link2,
+          type: 'url',
+          placeholder: 'https://www.google.com/maps/embed?…',
+          hint: 'In Google Maps: Share → Embed a map → copy only the link inside src="…".',
+        },
+      ],
+    },
+    {
+      kind: 'section',
+      key: 'social',
+      label: 'Social media',
+      icon: Share2,
+      fields: [
+        {
+          kind: 'group',
+          key: 'social',
+          label: 'Social media links',
+          bare: true,
+          fields: [
+            { kind: 'text', key: 'facebook', label: 'Facebook page URL', icon: Link2, type: 'url' },
+            { kind: 'text', key: 'instagram', label: 'Instagram URL', icon: Link2, type: 'url' },
+            {
+              kind: 'text',
+              key: 'youtube',
+              label: 'YouTube channel URL',
+              icon: Link2,
+              type: 'url',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      kind: 'section',
+      key: 'footer',
+      label: 'Footer',
+      icon: PanelBottom,
+      fields: [{ kind: 'text', key: 'footerText', label: 'Footer text', rows: 3 }],
+    },
   ],
   home: [
     {
-      kind: 'list',
-      key: 'heroSlides',
-      label: 'Hero slides',
-      itemLabel: 'Slide',
-      max: 5,
-      newItem: () => ({ heading: '', highlight: '', text: '', imageId: null }),
+      kind: 'tab',
+      key: 'slides',
+      label: 'Hero Slides',
+      icon: ImageIcon,
       fields: [
-        { kind: 'text', key: 'heading', label: 'Heading', placeholder: 'Shaping' },
         {
-          kind: 'text',
-          key: 'highlight',
-          label: 'Highlighted words (gold)',
-          placeholder: 'Bright Futures',
-        },
-        { kind: 'text', key: 'text', label: 'Text', rows: 2 },
-        {
-          kind: 'image',
-          key: 'imageId',
-          label: 'Background photo',
-          hint: 'Wide photo, at least 1600 px across.',
+          kind: 'list',
+          key: 'heroSlides',
+          label: 'Hero slides',
+          itemLabel: 'Slide',
+          max: 5,
+          toggleKey: 'enabled',
+          newItem: () => ({ heading: '', highlight: '', text: '', imageId: null, enabled: true }),
+          fields: [
+            { kind: 'text', key: 'heading', label: 'Heading', placeholder: 'Shaping' },
+            {
+              kind: 'text',
+              key: 'highlight',
+              label: 'Highlighted words (gold)',
+              placeholder: 'Bright Futures',
+            },
+            { kind: 'text', key: 'text', label: 'Text', rows: 2 },
+            {
+              kind: 'image',
+              key: 'imageId',
+              label: 'Background photo',
+              hint: 'Wide photo, at least 1600 px across.',
+            },
+          ],
         },
       ],
     },
     {
-      kind: 'list',
+      kind: 'tab',
       key: 'highlights',
-      label: 'Highlight strip',
-      itemLabel: 'Highlight',
-      max: 6,
-      newItem: () => ({ title: '', icon: 'star' }),
+      label: 'Highlights',
+      icon: Layers,
       fields: [
-        { kind: 'text', key: 'title', label: 'Title' },
-        { kind: 'icon', key: 'icon', label: 'Icon' },
+        {
+          kind: 'list',
+          key: 'highlights',
+          label: 'Highlight strip',
+          itemLabel: 'Highlight',
+          max: 6,
+          newItem: () => ({ title: '', icon: 'star' }),
+          fields: [
+            { kind: 'text', key: 'title', label: 'Title' },
+            { kind: 'icon', key: 'icon', label: 'Icon' },
+          ],
+        },
       ],
     },
     {
-      kind: 'group',
+      kind: 'tab',
       key: 'about',
-      label: 'About section',
+      label: 'About',
+      icon: FileText,
+      heading: 'About section',
       fields: [
-        { kind: 'text', key: 'heading', label: 'Heading' },
-        { kind: 'text', key: 'text', label: 'Text', rows: 4 },
-        { kind: 'stringList', key: 'points', label: 'Bullet points', itemLabel: 'Point', max: 6 },
-        { kind: 'image', key: 'imageId', label: 'Photo' },
+        {
+          kind: 'group',
+          key: 'about',
+          label: 'About section',
+          bare: true,
+          fields: [
+            { kind: 'text', key: 'heading', label: 'Heading' },
+            { kind: 'text', key: 'text', label: 'Text', rows: 4 },
+            {
+              kind: 'stringList',
+              key: 'points',
+              label: 'Bullet points',
+              itemLabel: 'Point',
+              max: 6,
+            },
+            { kind: 'image', key: 'imageId', label: 'Photo' },
+          ],
+        },
       ],
     },
     {
-      kind: 'list',
+      kind: 'tab',
       key: 'stats',
-      label: 'Statistics band',
-      itemLabel: 'Statistic',
-      max: 4,
-      newItem: () => ({ value: '', label: '', icon: 'star' }),
+      label: 'Statistics',
+      icon: ChartNoAxesColumn,
       fields: [
-        { kind: 'text', key: 'value', label: 'Number', placeholder: '1,000+' },
-        { kind: 'text', key: 'label', label: 'Label', placeholder: 'Students' },
-        { kind: 'icon', key: 'icon', label: 'Icon' },
+        {
+          kind: 'list',
+          key: 'stats',
+          label: 'Statistics band',
+          itemLabel: 'Statistic',
+          max: 4,
+          newItem: () => ({ value: '', label: '', icon: 'star' }),
+          fields: [
+            { kind: 'text', key: 'value', label: 'Number', placeholder: '1,000+' },
+            { kind: 'text', key: 'label', label: 'Label', placeholder: 'Students' },
+            { kind: 'icon', key: 'icon', label: 'Icon' },
+          ],
+        },
       ],
     },
   ],
